@@ -53,6 +53,7 @@ src/booklib/scanner.py          инкрементальный диф карто
 src/booklib/meta.py             нормализация имени файла, название/автор/год
 src/booklib/covers.py           превью: pdftocairo / ddjvu+Pillow / zip(epub) / base64(fb2)
 src/booklib/bookinfo.py         сведения из файлов книги → таблица book_info (`booklib cards`)
+src/booklib/editions.py         какие карточки — издания одной книги (только вычисление)
 src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
@@ -203,6 +204,7 @@ uv run booklib scan --show "Эвола"        # как сгруппировал
 uv run booklib covers --report            # книги без обложки и причины
 uv run booklib cards                      # издательство, язык, описание из файлов книг
 uv run booklib cards --report             # заполненность полей без чтения файлов
+uv run booklib editions                   # что объединилось бы в одну книгу, без записи
 uv run booklib sections                   # применить разделы
 uv run booklib tags --dry-run             # покрытие автотегами без записи
 uv run booklib classify "путь/файл.pdf"   # куда попадёт новая книга

@@ -17,6 +17,7 @@ from booklib import autotags, bookinfo, covers, opener
 from booklib.api.app import app as fastapi_app
 from booklib.config.settings import Settings, field_source, get_settings
 from booklib.db import connect, init_state
+from booklib.editions import Card, find_editions, find_unsure, load_cards
 from booklib.errors import LibraryUnavailable
 from booklib.grouping import AUDIO_EXTS, BOOK_EXTS, collect_groups, stats_report
 from booklib.meta import normalize_basename
@@ -170,6 +171,34 @@ def cards_cmd(
     for name, label in INFO_LABELS.items():
         share = filled[name] / books if books else 0.0
         typer.echo(f"{filled[name]:5d}  {share:4.0%}  {label}")
+
+
+@app.command("editions")
+def editions_cmd() -> None:
+    """Показать, какие карточки считаются изданиями одной книги. Ничего не меняет."""
+    if not library_root().is_dir():
+        typer.secho(f"ОШИБКА: корень недоступен: {library_root()}", fg="red", err=True)
+        raise typer.Exit(2)
+    with closing(connect()) as conn:
+        cards = load_cards(conn)
+    groups = find_editions(cards)
+    unsure = find_unsure(cards, groups)
+
+    def print_groups(title: str, items: list[tuple[Card, ...]]) -> None:
+        typer.echo(f"\n## {title}: {len(items)}")
+        for group in sorted(items, key=lambda g: g[0].title.casefold()):
+            typer.echo(f"\n### {group[0].title}")
+            for card in group:
+                typer.echo(
+                    f"- {card.author or 'автор?'}, {card.year or 'год?'}, "
+                    f"{'/'.join(card.formats)}, {card.size / 1048576:.1f} МБ: {card.key}"
+                )
+
+    joined = sum(len(g.cards) for g in groups)
+    typer.echo(f"групп: {len(groups)}, карточек: {joined}, станет меньше на {joined - len(groups)}")
+    print_groups("Не объединены, решить вручную", unsure)
+    print_groups("Объединятся: одинаковый файл", [g.cards for g in groups if g.same_file])
+    print_groups("Объединятся: название и автор", [g.cards for g in groups if not g.same_file])
 
 
 @app.command()
