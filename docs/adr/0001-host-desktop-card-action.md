@@ -12,3 +12,7 @@ Amendment 2026-10-30: the original matcher pinned host IPv4 `192.168.0.106`;
 after a DHCP change the host fell into the Trusted LAN branch. The Caddy
 matcher now compares `{http.request.remote.host}` with
 `{http.request.local.host}`, which holds for any host address.
+
+Amendment 2026-12-25: selecting a card opens the book details with its
+description, for every client. The role split above now applies to the separate
+file button on the card (host file manager or downloadable formats).

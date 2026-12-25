@@ -75,6 +75,7 @@ export interface Elements {
   dDescription: HTMLElement;
   dActions: HTMLElement;
   dFiles: HTMLElement;
+  dEditions: HTMLElement;
   toast: HTMLElement;
   editor: HTMLDialogElement;
   eForm: HTMLFormElement;
@@ -170,6 +171,7 @@ export function findElements(doc: Document): Elements {
     dDescription: need(doc, "d-description"),
     dActions: need(doc, "d-actions"),
     dFiles: need(doc, "d-files"),
+    dEditions: need(doc, "d-editions"),
     toast: need(doc, "toast"),
     editor: need(doc, "editor"),
     eForm: need(doc, "e-form"),

@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import closing
 
-from booklib import autotags, bookinfo, covers
+from booklib import autotags, bookinfo, covers, editions
 from booklib.config.settings import get_settings, write_runtime_config
 from booklib.db import connect, init_slot_marker
 from booklib.grouping import collect_groups
@@ -43,6 +44,9 @@ def _rescan() -> dict:
             tag_stats = autotags.apply(conn)
         finally:
             conn.close()
+    # После сведений из файлов: правилу нужны авторы.
+    with closing(connect()) as conn:
+        editions.apply(conn)
     return {
         **stats,
         "autotagged": tag_stats["tagged"],

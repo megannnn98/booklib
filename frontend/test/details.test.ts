@@ -40,6 +40,7 @@ function setup(stateOverrides: Parameters<typeof createState>[1] = {}) {
     editBook: vi.fn(),
     applyTagFilter: vi.fn(),
     fillFiles: vi.fn(async () => {}),
+    fillEditions: vi.fn(async () => {}),
   };
   return { doc, el, state, deps, getInfo, details: createDetails(deps) };
 }

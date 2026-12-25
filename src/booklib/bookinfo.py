@@ -328,9 +328,11 @@ def generate(
 
 def details(conn: sqlite3.Connection, key: str) -> dict[str, str | int | None] | None:
     """Сведения для карточки книги. None — такой книги нет в каталоге."""
+    columns = ", ".join(f"i.{name}" for name in INFO_COLUMNS if name != "description")
     row = conn.execute(
-        f"SELECT {', '.join(f'i.{name}' for name in INFO_COLUMNS)} "
-        "FROM books b LEFT JOIN book_info i ON i.book_key = b.key WHERE b.key = ?",
+        f"SELECT {columns}, COALESCE(d.text, i.description) AS description "
+        "FROM books b LEFT JOIN book_info i ON i.book_key = b.key "
+        "LEFT JOIN descriptions d ON d.book_key = b.key WHERE b.key = ?",
         (key,),
     ).fetchone()
     if row is None:
@@ -347,3 +349,18 @@ def coverage(conn: sqlite3.Connection) -> dict[str, int]:
         "FROM books b LEFT JOIN book_info i ON i.book_key = b.key WHERE b.missing = 0"
     ).fetchone()
     return dict(row)
+
+
+def import_descriptions(conn: sqlite3.Connection, texts: dict[str, str]) -> list[str]:
+    """Сохранить написанные описания. Возвращает ключи, которых нет в каталоге.
+
+    Они лежат отдельно от book_info: ту таблицу перезаписывает чтение файлов.
+    """
+    known = {row["key"] for row in conn.execute("SELECT key FROM books")}
+    now = time.time()
+    conn.executemany(
+        "INSERT OR REPLACE INTO descriptions(book_key, text, updated_at) VALUES(?, ?, ?)",
+        [(key, text.strip(), now) for key, text in texts.items() if key in known and text.strip()],
+    )
+    conn.commit()
+    return [key for key in texts if key not in known]

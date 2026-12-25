@@ -75,6 +75,17 @@ CREATE TABLE IF NOT EXISTS book_info(
     size        INTEGER NOT NULL,
     updated_at  REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS descriptions(
+    book_key   TEXT PRIMARY KEY,
+    text       TEXT NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS editions(
+    book_key  TEXT PRIMARY KEY,
+    group_key TEXT NOT NULL,
+    source    TEXT NOT NULL DEFAULT 'auto'
+);
+CREATE INDEX IF NOT EXISTS editions_group ON editions(group_key);
 CREATE INDEX IF NOT EXISTS books_section ON books(section);
 CREATE INDEX IF NOT EXISTS books_missing ON books(missing);
 CREATE INDEX IF NOT EXISTS book_tags_tag ON book_tags(tag_id);

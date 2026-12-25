@@ -14,6 +14,8 @@ export function createStatus({ doc, el, state, api }: {
     const scanned = status.last_scan
       ? new Date(status.last_scan * 1000).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
       : '—';
+    // Не сумма разделов: издания одной книги могут лежать в разных разделах.
+    el.totalCount.textContent = String(status.books);
     el.status.replaceChildren();
     if (status.mounted) {
       el.status.textContent = `${status.covers} обложек · скан ${scanned}`;

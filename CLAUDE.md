@@ -53,7 +53,7 @@ src/booklib/scanner.py          инкрементальный диф карто
 src/booklib/meta.py             нормализация имени файла, название/автор/год
 src/booklib/covers.py           превью: pdftocairo / ddjvu+Pillow / zip(epub) / base64(fb2)
 src/booklib/bookinfo.py         сведения из файлов книги → таблица book_info (`booklib cards`)
-src/booklib/editions.py         какие карточки — издания одной книги (только вычисление)
+src/booklib/editions.py         издания одной книги: правило, таблица editions (auto/manual), показ одной карточкой
 src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → жанр файла → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
@@ -134,9 +134,10 @@ Typer-callback и lifespan FastAPI): миграция legacy-состояния 
 - **`GROUP BY section` неоднозначен** — колонка есть и в `books`, и в `overrides`.
 - **Окно nemo называется именем папки**, а не «nemo». Проверять открытие через
   `wmctrl -l | grep <имя папки>`, иначе покажется, что ShowItems не сработал.
-- **Клик по карточке с телефона нельзя оставлять на `/api/open`** — это откроет
-  nemo на ПК, а не скачает книгу. Клик разводится по роли: локально — nemo
-  (`openBook`), удалённо — лист файлов `/api/files` со ссылками на скачивание
+- **Кнопку файлов с телефона нельзя вести на `/api/open`** — это откроет
+  nemo на ПК, а не скачает книгу. Клик по карточке открывает подробности, а
+  кнопка файлов разводится по роли: локально — nemo (`openBook`), удалённо —
+  лист файлов `/api/files` со ссылками на скачивание
   (`openFiles`). Роль берётся из `/api/status.local`.
 - **`/api/download` валидирует файл по whitelist'у из `files_json` карточки ПЛЮС
   `resolve()/is_relative_to()` корня** — любой из двух guard'ов в одиночку
@@ -210,6 +211,7 @@ uv run booklib scan --show "Эвола"        # как сгруппировал
 uv run booklib covers --report            # книги без обложки и причины
 uv run booklib cards                      # издательство, язык, описание из файлов книг
 uv run booklib cards --report             # заполненность полей без чтения файлов
+uv run booklib describe texts.json        # загрузить написанные описания (таблица descriptions)
 uv run booklib editions                   # что объединилось бы в одну книгу, без записи
 uv run booklib sections                   # применить разделы
 uv run booklib tags --dry-run             # покрытие автотегами без записи

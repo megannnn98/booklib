@@ -90,42 +90,33 @@ describe("card body", () => {
     const node = cards.cardNode(makeBook({ tags: [makeBookTag({ name: "Гегель" })] }));
     node.querySelector<HTMLButtonElement>(".tags .tag-chip")?.click();
     expect(deps.applyTagFilter).toHaveBeenCalledWith("Гегель");
+    expect(deps.openDetails).not.toHaveBeenCalled();
     expect(deps.openBook).not.toHaveBeenCalled();
     expect(deps.openFiles).not.toHaveBeenCalled();
   });
 });
 
 describe("card primary action", () => {
-  it("opens the host file manager for a host desktop client", () => {
-    const { cards, deps } = setup({ hostDesktop: true });
+  it.each([true, false])("opens the details (host desktop: %s)", (hostDesktop) => {
+    const { cards, deps } = setup({ hostDesktop });
     const book = makeBook();
     const node = cards.cardNode(book);
     expect(node.getAttribute("role")).toBe("button");
     expect(node.tabIndex).toBe(0);
-    expect(node.getAttribute("aria-label")).toBe("Анализ — открыть в папке");
+    expect(node.getAttribute("aria-label")).toBe("Анализ — подробнее");
 
     node.click();
-    expect(deps.openBook).toHaveBeenCalledWith(book);
+    expect(deps.openDetails).toHaveBeenCalledWith(book);
+    expect(deps.openBook).not.toHaveBeenCalled();
     expect(deps.openFiles).not.toHaveBeenCalled();
   });
 
-  it("shows downloadable formats for every other client", () => {
-    const { cards, deps } = setup({ hostDesktop: false });
-    const book = makeBook();
-    const node = cards.cardNode(book);
-    expect(node.getAttribute("aria-label")).toBe("Анализ — выбрать формат для скачивания");
-
-    node.click();
-    expect(deps.openFiles).toHaveBeenCalledWith(book);
-    expect(deps.openBook).not.toHaveBeenCalled();
-  });
-
   it.each(["Enter", " "])("activates the card with %j from the keyboard", (key) => {
-    const { cards, deps } = setup({ hostDesktop: false });
+    const { cards, deps } = setup();
     const book = makeBook();
     const node = cards.cardNode(book);
     node.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    expect(deps.openFiles).toHaveBeenCalledWith(book);
+    expect(deps.openDetails).toHaveBeenCalledWith(book);
   });
 
   it("ignores other keys and events from nested controls", () => {
@@ -134,23 +125,42 @@ describe("card primary action", () => {
     const node = cards.cardNode(book);
 
     node.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
-    const info = node.querySelector<HTMLElement>(".icon-btn.info")!;
+    const info = node.querySelector<HTMLElement>(".icon-btn.files")!;
     info.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
-    expect(deps.openBook).not.toHaveBeenCalled();
+    expect(deps.openDetails).not.toHaveBeenCalled();
   });
 });
 
 describe("card actions", () => {
-  it("opens details without triggering the card action", () => {
+  it("opens the folder from the file button on the host", () => {
     const { cards, deps } = setup({ hostDesktop: true });
     const book = makeBook();
-    const node = cards.cardNode(book);
+    const button = cards.cardNode(book).querySelector<HTMLElement>(".icon-btn.files");
+    expect(button?.title).toBe("Открыть в папке");
+    button?.click();
+    expect(deps.openBook).toHaveBeenCalledWith(book);
+    expect(deps.openFiles).not.toHaveBeenCalled();
+    expect(deps.openDetails).not.toHaveBeenCalled();
+  });
 
-    node.querySelector<HTMLElement>(".icon-btn.info")?.click();
-
-    expect(deps.openDetails).toHaveBeenCalledWith(book);
+  it("offers downloads from the file button to every other client", () => {
+    const { cards, deps } = setup({ hostDesktop: false });
+    const book = makeBook();
+    const button = cards.cardNode(book).querySelector<HTMLElement>(".icon-btn.files");
+    expect(button?.title).toBe("Скачать");
+    button?.click();
+    expect(deps.openFiles).toHaveBeenCalledWith(book);
     expect(deps.openBook).not.toHaveBeenCalled();
+    expect(deps.openDetails).not.toHaveBeenCalled();
+  });
+
+  it("shows the number of editions only when there are several", () => {
+    const { cards } = setup();
+    for (const render of [cards.cardNode, cards.rowNode]) {
+      expect(render(makeBook({ editions: 3 })).querySelector(".editions-badge")?.textContent).toBe("3 издания");
+      expect(render(makeBook()).querySelector(".editions-badge")).toBeNull();
+    }
   });
 
   it("offers editing only to administrative clients", () => {
@@ -167,7 +177,7 @@ describe("card actions", () => {
     const node = cards.cardNode(book);
     node.querySelector<HTMLElement>(".icon-btn.edit")?.click();
     expect(deps.editBook).toHaveBeenCalledWith(book);
-    expect(deps.openBook).not.toHaveBeenCalled();
+    expect(deps.openDetails).not.toHaveBeenCalled();
   });
 });
 

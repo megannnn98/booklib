@@ -1,9 +1,10 @@
 // Сетка и список карточек: чистый рендер по state, без сетевых вызовов.
-// Основной клик по карточке разводится по роли клиента (ADR 0001):
-// host desktop открывает папку в nemo, все остальные — лист форматов.
+// Клик по карточке открывает подробности. Файлы — отдельная кнопка, и она
+// разводится по роли клиента (ADR 0001): host desktop открывает папку в nemo,
+// все остальные — лист форматов.
 
 import type { CatalogState } from "./catalog_state";
-import { bookMeta, bytesLabel } from "./catalog_state";
+import { bookMeta, bytesLabel, plural } from "./catalog_state";
 import { make, svgIcon } from "./dom";
 import { renderTagChips } from "./tag_chips";
 import type { BookDto } from "./types";
@@ -71,20 +72,33 @@ export function createCards(deps: CardsDeps): Cards {
     return formats;
   }
 
+  function editionsNode(book: BookDto): HTMLElement | null {
+    if (book.editions < 2) {
+      return null;
+    }
+    const label = `${book.editions} ${plural(book.editions, "издание", "издания", "изданий")}`;
+    return make(doc, "span", "editions-badge", label);
+  }
+
   function actionsNode(book: BookDto): HTMLElement {
     const actions = make(doc, "div", "card-actions");
 
-    const info = make(doc, "button", "icon-btn info");
-    info.type = "button";
-    info.title = "Подробнее";
-    info.setAttribute("aria-label", `Подробнее: ${book.title}`);
-    info.append(svgIcon(doc, "info"));
-    info.onclick = (event) => {
-      // иначе клик уйдёт в карточку и откроет папку/форматы
+    const label = state.hostDesktop ? "Открыть в папке" : "Скачать";
+    const files = make(doc, "button", "icon-btn files");
+    files.type = "button";
+    files.title = label;
+    files.setAttribute("aria-label", `${label}: ${book.title}`);
+    files.append(svgIcon(doc, state.hostDesktop ? "folder" : "download"));
+    files.onclick = (event) => {
+      // иначе клик уйдёт в карточку и откроет подробности
       event.stopPropagation();
-      deps.openDetails(book);
+      if (state.hostDesktop) {
+        deps.openBook(book);
+      } else {
+        deps.openFiles(book);
+      }
     };
-    actions.append(info);
+    actions.append(files);
 
     if (state.local) {
       const edit = make(doc, "button", "icon-btn edit");
@@ -93,7 +107,7 @@ export function createCards(deps: CardsDeps): Cards {
       edit.setAttribute("aria-label", `Править: ${book.title}`);
       edit.append(svgIcon(doc, "edit"));
       edit.onclick = (event) => {
-        // иначе клик уйдёт в карточку и откроет папку/форматы
+        // иначе клик уйдёт в карточку и откроет подробности
         event.stopPropagation();
         deps.editBook(book);
       };
@@ -106,14 +120,8 @@ export function createCards(deps: CardsDeps): Cards {
   function primaryAction(node: HTMLElement, book: BookDto): void {
     node.tabIndex = 0;
     node.setAttribute("role", "button");
-    node.setAttribute(
-      "aria-label",
-      state.hostDesktop
-        ? `${book.title} — открыть в папке`
-        : `${book.title} — выбрать формат для скачивания`,
-    );
-    // Семантика основного клика по роли: хост — папка в nemo, иначе — лист форматов.
-    node.onclick = () => (state.hostDesktop ? deps.openBook(book) : deps.openFiles(book));
+    node.setAttribute("aria-label", `${book.title} — подробнее`);
+    node.onclick = () => deps.openDetails(book);
     node.onkeydown = (event) => {
       if (event.target !== node) {
         return;
@@ -152,7 +160,12 @@ export function createCards(deps: CardsDeps): Cards {
     const body = make(doc, "div", "card-body");
     body.append(make(doc, "div", "title", book.title));
     body.append(make(doc, "div", "meta", bookMeta(book)));
-    body.append(formatsNode(book));
+    const formats = formatsNode(book);
+    const editions = editionsNode(book);
+    if (editions) {
+      formats.append(editions);
+    }
+    body.append(formats);
     const tagsBox = cardTagsNode(book);
     if (tagsBox) {
       body.append(tagsBox);
@@ -174,6 +187,10 @@ export function createCards(deps: CardsDeps): Cards {
     const title = make(doc, "div", "title", book.title);
     if (book.edited) {
       title.append(make(doc, "span", "edited", "правлено"));
+    }
+    const editions = editionsNode(book);
+    if (editions) {
+      title.append(editions);
     }
     main.append(title);
     if (book.author) {

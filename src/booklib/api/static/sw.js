@@ -5,12 +5,12 @@
 // Тот же номер стоит в ?v= у style.css и app.js — здесь и в index.html. Страница
 // идёт network-first, стили и скрипт cache-first: без номера в адресе прежний SW
 // отдал бы к новой странице старый CSS.
-const CACHE_VERSION = "booklib-sw-v12";
+const CACHE_VERSION = "booklib-sw-v13";
 
 const STATIC_ASSETS = [
   "/",
-  "/static/style.css?v=12",
-  "/static/app.js?v=12",
+  "/static/style.css?v=13",
+  "/static/app.js?v=13",
   "/static/manifest.webmanifest",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",

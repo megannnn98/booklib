@@ -21,7 +21,7 @@ function worker() {
   };
   const caches = {
     open: vi.fn(async (_name: string) => ({ addAll })),
-    keys: vi.fn(async () => ['booklib-sw-v11', 'booklib-sw-v12', 'other-app']),
+    keys: vi.fn(async () => ['booklib-sw-v12', 'booklib-sw-v13', 'other-app']),
     delete: cacheDelete,
   };
   // Request из Node не принимает относительный адрес, браузерный — принимает.
@@ -33,16 +33,16 @@ function worker() {
   return { handlers, addAll, cacheDelete, caches };
 }
 
-it('installs v12 with the bundled app and only assets present in the Python package', async () => {
+it('installs v13 with the bundled app and only assets present in the Python package', async () => {
   const { handlers, caches, addAll } = worker();
   let pending: Promise<unknown> | undefined;
   handlers.get('install')?.({ waitUntil: (work) => { pending = work; }, respondWith: vi.fn() });
   await pending;
-  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v12');
+  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v13');
   const requests = addAll.mock.calls[0]?.[0] ?? [];
   expect(requests.every((request) => request.cache === 'reload')).toBe(true);
   const urls = requests.map((request) => request.url);
-  expect(urls).toContain('/static/app.js?v=12');
+  expect(urls).toContain('/static/app.js?v=13');
   expect(urls).not.toContain('/static/ui_helpers.js');
   expect(urls).not.toContain('/static/tag_helpers.js');
   for (const url of urls) {
@@ -56,7 +56,7 @@ it('removes obsolete booklib caches while keeping the active version and other a
   let pending: Promise<unknown> | undefined;
   handlers.get('activate')?.({ waitUntil: (work) => { pending = work; }, respondWith: vi.fn() });
   await pending;
-  expect(cacheDelete.mock.calls).toEqual([['booklib-sw-v11']]);
+  expect(cacheDelete.mock.calls).toEqual([['booklib-sw-v12']]);
 });
 
 it.each([

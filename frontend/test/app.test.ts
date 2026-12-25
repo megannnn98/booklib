@@ -11,7 +11,7 @@ it('starts as a guest after a failed status request and selects downloadable fil
   const app = createApp(doc, backend.api, null);
   await app.start();
   expect(doc.body.classList.contains('remote')).toBe(true);
-  doc.querySelector<HTMLElement>('.card')?.click();
+  doc.querySelector<HTMLElement>('.card .icon-btn.files')?.click();
   await vi.waitFor(() => expect(backend.count('GET', `/api/files?key=${encodeURIComponent(book().key)}`)).toBe(1));
   expect(backend.count('POST', '/api/open')).toBe(0);
 });
@@ -27,7 +27,7 @@ it.each([
     '/api/books': { total: 1, books: [book()] },
   });
   await createApp(doc, backend.api, null).start();
-  doc.querySelector<HTMLElement>('.card')?.click();
+  doc.querySelector<HTMLElement>('.card .icon-btn.files')?.click();
   await vi.waitFor(() => expect(backend.find(endpoint === '/api/open' ? 'POST' : 'GET', endpoint)).toBeDefined());
   if (endpoint === '/api/files') expect(backend.find('POST', '/api/open')).toBeUndefined();
   expect(doc.querySelector('.edit') !== null).toBe(local);

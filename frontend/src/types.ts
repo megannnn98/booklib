@@ -9,6 +9,8 @@ export interface StatusResponse {
   host_desktop: boolean;
   total: number;
   missing: number;
+  /** Книг в каталоге: издания одной книги считаются один раз. */
+  books: number;
   covers: number;
   last_scan: number | null;
   root?: string;
@@ -58,6 +60,8 @@ export interface BookDto {
   kind: string;
   dir: string;
   edited: boolean;
+  /** Сколько изданий у книги, включая это. */
+  editions: number;
   tags: BookTagDto[];
 }
 

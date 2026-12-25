@@ -40,6 +40,7 @@ function book(overrides: Partial<BookDto> = {}): BookDto {
     kind: "book",
     dir: "math",
     edited: false,
+    editions: 1,
     tags: [],
     ...overrides,
   };

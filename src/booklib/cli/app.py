@@ -9,11 +9,12 @@ import sys
 import time
 from contextlib import closing
 from pathlib import Path
+from typing import Annotated
 
 import typer
 import uvicorn
 
-from booklib import autotags, bookinfo, covers, opener
+from booklib import autotags, bookinfo, covers, editions, opener
 from booklib.api.app import app as fastapi_app
 from booklib.config.settings import Settings, field_source, get_settings
 from booklib.db import connect, init_state
@@ -88,6 +89,7 @@ def scan(
         stats = sync(conn, groups)
         sections = apply_sections(conn)
         tag_stats = autotags.apply(conn)
+        edition_stats = editions.apply(conn)
     except LibraryUnavailable as exc:
         typer.secho(f"ОШИБКА: {exc}", fg="red", err=True)
         raise typer.Exit(2) from exc
@@ -97,6 +99,7 @@ def scan(
     typer.echo("\n" + "  ".join(f"{k}={v}" for k, v in stats.items()))
     typer.echo("разделы: " + "  ".join(f"{k}={v}" for k, v in sections.items()))
     typer.echo("автотеги: " + "  ".join(f"{k}={v}" for k, v in tag_stats.items()))
+    typer.echo("издания: " + "  ".join(f"{k}={v}" for k, v in edition_stats.items()))
 
 
 @app.command("covers")
@@ -171,6 +174,24 @@ def cards_cmd(
     for name, label in INFO_LABELS.items():
         share = filled[name] / books if books else 0.0
         typer.echo(f"{filled[name]:5d}  {share:4.0%}  {label}")
+
+
+@app.command("describe")
+def describe_cmd(
+    source: Annotated[Path, typer.Argument(help='JSON вида {"ключ карточки": "описание"}')],
+) -> None:
+    """Загрузить написанные описания книг. Они важнее описаний из файлов."""
+    texts = json.loads(source.read_text(encoding="utf-8"))
+    with closing(connect()) as conn:
+        unknown = bookinfo.import_descriptions(conn, texts)
+        left = conn.execute(
+            "SELECT COUNT(*) AS n FROM books b LEFT JOIN book_info i ON i.book_key = b.key "
+            "LEFT JOIN descriptions d ON d.book_key = b.key "
+            "WHERE b.missing = 0 AND COALESCE(d.text, i.description) IS NULL"
+        ).fetchone()["n"]
+    typer.echo(f"загружено: {len(texts) - len(unknown)}, книг без описания: {left}")
+    for key in unknown:
+        typer.secho(f"нет такой карточки: {key}", fg="yellow", err=True)
 
 
 @app.command("editions")

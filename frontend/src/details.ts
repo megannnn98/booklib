@@ -1,5 +1,4 @@
-// Подробности книги: отдельная кнопка «i» на карточке. Основной клик по
-// карточке по-прежнему открывает папку (host desktop) или лист форматов.
+// Подробности книги: открываются кликом по карточке.
 
 import { bytesLabel } from "./catalog_state";
 import type { CatalogState } from "./catalog_state";
@@ -19,6 +18,7 @@ export interface DetailsDeps {
   editBook(book: BookDto): void;
   applyTagFilter(name: string): void;
   fillFiles(container: HTMLElement, book: BookDto): Promise<void>;
+  fillEditions(book: BookDto): Promise<void>;
 }
 
 export interface DetailsDialog {
@@ -122,9 +122,14 @@ export function createDetails(deps: DetailsDeps): DetailsDialog {
     el.dActions.replaceChildren(...actions);
     el.dActions.hidden = !actions.length;
 
-    el.details.showModal();
-    el.dClose.focus();
+    // Переход к другому изданию идёт в уже открытом диалоге.
+    if (!el.details.open) {
+      el.details.showModal();
+      el.dClose.focus();
+    }
+    el.details.scrollTop = 0;
     void deps.fillFiles(el.dFiles, book);
+    void deps.fillEditions(book);
     void loadInfo(book);
   }
 

@@ -4,7 +4,9 @@
 объединяются, если название совпало и автор не противоречит, либо если в них
 лежит один и тот же файл. Год не сравниваем: разные годы — издания одной книги.
 
-Модуль только вычисляет группы. Карточки, правки и теги он не меняет.
+Группы хранятся в таблице editions: source = 'auto' пересчитывается каждый
+рескан, 'manual' (объединили или отделили в UI) правило не трогает. Сами карточки,
+их файлы, правки и теги остаются раздельными: объединяется только показ.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import filecmp
 import json
 import re
 import sqlite3
+import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
@@ -32,6 +35,14 @@ LIST_NUMBER_RE = re.compile(r"^\d{1,2}\.\s*(?=[^\W\d])")
 # Решебник к учебнику: название то же, книга другая.
 SOLUTIONS_RE = re.compile(r"\b(?:sm for|solutions? manual|solutions? (?:for|to))\b", re.IGNORECASE)
 NOT_AUTHOR_WORDS = frozenset({"том", "часть", "книга", "vol", "volume", "part", "ред", "for"})
+
+
+# Карточка вне групп — сама себе группа. Псевдонимы: b — books, e — editions.
+GROUP_SQL = "COALESCE(e.group_key, b.key)"
+
+
+class EditionError(ValueError):
+    """Карточки нельзя объединить или отделить."""
 
 
 @dataclass(frozen=True)
@@ -195,3 +206,77 @@ def find_unsure(cards: list[Card], groups: list[EditionGroup]) -> list[tuple[Car
         if not any(author_words(c.author) for c in same)
         and len({group_of.get(c.key, c.key) for c in same}) > 1
     ]
+
+
+def apply(conn: sqlite3.Connection) -> dict[str, int]:
+    """Пересчитать автоматические группы. Ручные решения не меняются."""
+    manual = {
+        row["book_key"]
+        for row in conn.execute("SELECT book_key FROM editions WHERE source = 'manual'")
+    }
+    # Сравнение файлов идёт до транзакции: оно читает диск и держало бы блокировку.
+    groups = find_editions([c for c in load_cards(conn) if c.key not in manual])
+    rows = [(c.key, group.cards[0].key) for group in groups for c in group.cards]
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("DELETE FROM editions WHERE source = 'auto'")
+        # OR IGNORE: пока сравнивали файлы, карточку могли объединить вручную.
+        conn.executemany(
+            "INSERT OR IGNORE INTO editions(book_key, group_key, source) VALUES(?, ?, 'auto')",
+            rows,
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {"groups": len(groups), "cards": len(rows)}
+
+
+def members(conn: sqlite3.Connection, key: str) -> list[str]:
+    """Ключи живых изданий той же книги, включая саму карточку."""
+    rows = conn.execute(
+        f"SELECT b.key FROM books b LEFT JOIN editions e ON e.book_key = b.key "
+        f"WHERE b.missing = 0 AND {GROUP_SQL} = (SELECT {GROUP_SQL} FROM books b "
+        "LEFT JOIN editions e ON e.book_key = b.key WHERE b.key = ?)",
+        (key,),
+    ).fetchall()
+    return [row["key"] for row in rows]
+
+
+def _assign(conn: sqlite3.Connection, keys: list[str]) -> None:
+    # Свой идентификатор, а не ключ карточки: ключ отделённой книги мог остаться
+    # именем автоматической группы, из которой её вынули.
+    group = f"manual:{uuid.uuid4().hex}"
+    conn.executemany(
+        "INSERT OR REPLACE INTO editions(book_key, group_key, source) VALUES(?, ?, 'manual')",
+        [(key, group) for key in keys],
+    )
+
+
+def join(conn: sqlite3.Connection, key: str, other: str) -> None:
+    """Объединить книги вместе со всеми их изданиями."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        left, right = members(conn, key), members(conn, other)
+        if not left or not right:
+            raise EditionError("нет такой карточки")
+        if other in left:
+            raise EditionError("карточки уже объединены")
+        _assign(conn, left + right)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def split(conn: sqlite3.Connection, key: str) -> None:
+    """Отделить издание: правило больше не вернёт его в группу."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if len(members(conn, key)) < 2:
+            raise EditionError("у карточки нет других изданий")
+        _assign(conn, [key])
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
