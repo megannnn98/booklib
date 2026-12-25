@@ -48,7 +48,7 @@ describe("card cover", () => {
 });
 
 describe("card body", () => {
-  it("shows title, meta, formats and the edited badge", () => {
+  it("shows title, meta, formats and no edited badge", () => {
     const { cards } = setup();
     const node = cards.cardNode(
       makeBook({ formats: ["pdf", "djvu", "epub", "fb2", "rtf"], edited: true }),
@@ -57,7 +57,7 @@ describe("card body", () => {
     expect(node.title).toBe("Анализ");
     expect(node.querySelector(".card-body > .title")?.textContent).toBe("Анализ");
     expect(node.querySelector(".card-body > .meta")?.textContent).toBe("Фихтенгольц · 1948");
-    expect(node.querySelector(".edited")?.textContent).toBe("правлено");
+    expect(node.querySelector(".edited")).toBeNull();
 
     const formats = [...node.querySelectorAll(".formats i")].map((item) => item.textContent);
     expect(formats).toEqual(["pdf", "djvu", "epub", "fb2"]);
@@ -191,13 +191,12 @@ describe("list view", () => {
     expect(node.querySelector(".c-section")?.textContent).toBe("Математика");
     expect(node.querySelector(".c-size")?.textContent).toBe("12.5 МБ");
     expect(node.querySelector(".c-main .sub")?.textContent).toBe("Фихтенгольц");
-    expect(node.querySelector(".edited")).toBeNull();
   });
 
-  it("marks an edited row and fills missing cells with a dash", () => {
+  it("leaves an edited row unmarked and fills missing cells with a dash", () => {
     const { cards } = setup();
     const node = cards.rowNode(makeBook({ author: null, section: null, edited: true }));
-    expect(node.querySelector(".c-main .edited")?.textContent).toBe("правлено");
+    expect(node.querySelector(".edited")).toBeNull();
     expect(node.querySelector(".c-author")?.textContent).toBe("—");
     expect(node.querySelector(".c-section")?.textContent).toBe("—");
     expect(node.querySelector(".c-main .sub")).toBeNull();

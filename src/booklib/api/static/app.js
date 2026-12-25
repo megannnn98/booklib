@@ -474,9 +474,6 @@
       card.title = book.title;
       const thumb = make(doc, "div", "thumb");
       thumb.append(coverNode(book), actionsNode(book));
-      if (book.edited) {
-        thumb.append(make(doc, "div", "edited", "правлено"));
-      }
       const body = make(doc, "div", "card-body");
       body.append(make(doc, "div", "title", book.title));
       body.append(make(doc, "div", "meta", bookMeta(book)));
@@ -501,9 +498,6 @@
       thumb.append(coverNode(book));
       const main = make(doc, "div", "c-main");
       const title = make(doc, "div", "title", book.title);
-      if (book.edited) {
-        title.append(make(doc, "span", "edited", "правлено"));
-      }
       const editions = editionsNode(book);
       if (editions) {
         title.append(editions);

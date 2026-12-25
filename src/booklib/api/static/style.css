@@ -374,7 +374,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
   flex-direction: column;
   justify-content: space-between;
   height: 100%;
-  padding: 34px 12px 12px 18px;  /* сверху место под «правлено» и кнопки */
+  padding: 34px 12px 12px 18px;  /* сверху место под кнопки */
   background:
     linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 6px, transparent 6px),
     linear-gradient(160deg, hsl(var(--ph-hue, 35) 28% 30%), hsl(var(--ph-hue, 35) 30% 16%));
@@ -482,18 +482,6 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .icon-btn .icon { width: 16px; height: 16px; }
 .icon-btn:hover { background: var(--accent); color: var(--accent-ink); }
 
-.edited {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 50px; overflow: hidden; }
 .tags .tag-chip { min-height: 22px; padding: 1px 7px; font-size: 11px; }
 .tag-more { color: var(--muted); font-size: 11px; align-self: center; }
@@ -562,7 +550,6 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .row .title { -webkit-line-clamp: 2; }
 .row .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .edited { position: static; display: inline-block; margin-left: 6px; vertical-align: 1px; }
 .row .card-actions { position: static; opacity: 1; justify-content: flex-end; }
 .row .icon-btn { background: transparent; color: var(--muted); }
 .row .icon-btn:hover { background: var(--panel-hi); color: var(--accent); }
