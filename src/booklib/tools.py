@@ -6,4 +6,4 @@
 
 from __future__ import annotations
 
-REQUIRED_TOOLS = ("pdftocairo", "ddjvu", "gdbus")
+REQUIRED_TOOLS = ("pdftocairo", "pdftotext", "ddjvu", "djvutxt", "gdbus")

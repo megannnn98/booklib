@@ -9,14 +9,16 @@ import sys
 import time
 from contextlib import closing
 from pathlib import Path
+from typing import Annotated
 
 import typer
 import uvicorn
 
-from booklib import autotags, covers, opener
+from booklib import autotags, bookinfo, covers, editions, opener
 from booklib.api.app import app as fastapi_app
 from booklib.config.settings import Settings, field_source, get_settings
 from booklib.db import connect, init_state
+from booklib.editions import Card, find_editions, find_unsure, load_cards
 from booklib.errors import LibraryUnavailable
 from booklib.grouping import AUDIO_EXTS, BOOK_EXTS, collect_groups, stats_report
 from booklib.meta import normalize_basename
@@ -87,6 +89,7 @@ def scan(
         stats = sync(conn, groups)
         sections = apply_sections(conn)
         tag_stats = autotags.apply(conn)
+        edition_stats = editions.apply(conn)
     except LibraryUnavailable as exc:
         typer.secho(f"ОШИБКА: {exc}", fg="red", err=True)
         raise typer.Exit(2) from exc
@@ -96,6 +99,7 @@ def scan(
     typer.echo("\n" + "  ".join(f"{k}={v}" for k, v in stats.items()))
     typer.echo("разделы: " + "  ".join(f"{k}={v}" for k, v in sections.items()))
     typer.echo("автотеги: " + "  ".join(f"{k}={v}" for k, v in tag_stats.items()))
+    typer.echo("издания: " + "  ".join(f"{k}={v}" for k, v in edition_stats.items()))
 
 
 @app.command("covers")
@@ -120,6 +124,102 @@ def covers_cmd(
         raise typer.Exit(2) from exc
     typer.echo("  ".join(f"{k}={v}" for k, v in stats.items()))
     typer.echo(f"время: {time.time() - started:.1f} с   кэш: {get_settings().cover_dir}")
+
+
+INFO_LABELS = {
+    "author": "автор",
+    "year": "год издания",
+    "publisher": "издательство",
+    "language": "язык",
+    "genre": "жанр",
+    "isbn": "ISBN",
+    "description": "описание",
+    "scans": "сканы без текста",
+    "errors": "не прочитано",
+}
+
+
+@app.command("cards")
+def cards_cmd(
+    force: bool = typer.Option(False, "--force", help="перечитать даже готовые"),
+    only: str | None = typer.Option(None, "--only", help="только книги по подстроке ключа"),
+    workers: int = typer.Option(0, help="потоков (0 — из настроек)"),
+    report: bool = typer.Option(False, "--report", help="только отчёт о заполненности"),
+) -> None:
+    """Прочитать из файлов сведения для карточек: издательство, язык, описание."""
+    if not report:
+
+        def progress(done: int, total: int) -> None:
+            if done % 200 == 0 or done == total:
+                typer.echo(f"  {done}/{total}")
+
+        started = time.time()
+        try:
+            stats = bookinfo.generate(
+                force=force,
+                only=only,
+                workers=workers or get_settings().cover_workers,
+                progress=progress,
+            )
+        except LibraryUnavailable as exc:
+            typer.secho(f"ОШИБКА: {exc}", fg="red", err=True)
+            raise typer.Exit(2) from exc
+        typer.echo("  ".join(f"{k}={v}" for k, v in stats.items()))
+        typer.echo(f"время: {time.time() - started:.1f} с\n")
+
+    with closing(connect()) as conn:
+        filled = bookinfo.coverage(conn)
+    books = filled["books"]
+    typer.echo(f"книг: {books}, прочитано: {filled['processed']}")
+    for name, label in INFO_LABELS.items():
+        share = filled[name] / books if books else 0.0
+        typer.echo(f"{filled[name]:5d}  {share:4.0%}  {label}")
+
+
+@app.command("describe")
+def describe_cmd(
+    source: Annotated[Path, typer.Argument(help='JSON вида {"ключ карточки": "описание"}')],
+) -> None:
+    """Загрузить написанные описания книг. Они важнее описаний из файлов."""
+    texts = json.loads(source.read_text(encoding="utf-8"))
+    with closing(connect()) as conn:
+        unknown = bookinfo.import_descriptions(conn, texts)
+        left = conn.execute(
+            "SELECT COUNT(*) AS n FROM books b LEFT JOIN book_info i ON i.book_key = b.key "
+            "LEFT JOIN descriptions d ON d.book_key = b.key "
+            "WHERE b.missing = 0 AND COALESCE(d.text, i.description) IS NULL"
+        ).fetchone()["n"]
+    typer.echo(f"загружено: {len(texts) - len(unknown)}, книг без описания: {left}")
+    for key in unknown:
+        typer.secho(f"нет такой карточки: {key}", fg="yellow", err=True)
+
+
+@app.command("editions")
+def editions_cmd() -> None:
+    """Показать, какие карточки считаются изданиями одной книги. Ничего не меняет."""
+    if not library_root().is_dir():
+        typer.secho(f"ОШИБКА: корень недоступен: {library_root()}", fg="red", err=True)
+        raise typer.Exit(2)
+    with closing(connect()) as conn:
+        cards = load_cards(conn)
+    groups = find_editions(cards)
+    unsure = find_unsure(cards, groups)
+
+    def print_groups(title: str, items: list[tuple[Card, ...]]) -> None:
+        typer.echo(f"\n## {title}: {len(items)}")
+        for group in sorted(items, key=lambda g: g[0].title.casefold()):
+            typer.echo(f"\n### {group[0].title}")
+            for card in group:
+                typer.echo(
+                    f"- {card.author or 'автор?'}, {card.year or 'год?'}, "
+                    f"{'/'.join(card.formats)}, {card.size / 1048576:.1f} МБ: {card.key}"
+                )
+
+    joined = sum(len(g.cards) for g in groups)
+    typer.echo(f"групп: {len(groups)}, карточек: {joined}, станет меньше на {joined - len(groups)}")
+    print_groups("Не объединены, решить вручную", unsure)
+    print_groups("Объединятся: одинаковый файл", [g.cards for g in groups if g.same_file])
+    print_groups("Объединятся: название и автор", [g.cards for g in groups if not g.same_file])
 
 
 @app.command()

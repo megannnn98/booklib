@@ -110,7 +110,6 @@ export function createNav(deps: NavDeps): Nav {
         return option;
       }),
     );
-    el.totalCount.textContent = String(sections.reduce((sum, item) => sum + item.count, 0));
     renderNav();
   }
 

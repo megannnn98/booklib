@@ -25,6 +25,8 @@ const PUBLIC_GET: readonly RegExp[] = [
   /^\/api\/books(?:\?|$)/,
   /^\/api\/cover(?:\?|$)/,
   /^\/api\/files(?:\?|$)/,
+  /^\/api\/info(?:\?|$)/,
+  /^\/api\/editions(?:\?|$)/,
   /^\/api\/download(?:\?|$)/,
   /^\/api\/tags$/,
 ];

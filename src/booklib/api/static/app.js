@@ -8,6 +8,8 @@
     /^\/api\/books(?:\?|$)/,
     /^\/api\/cover(?:\?|$)/,
     /^\/api\/files(?:\?|$)/,
+    /^\/api\/info(?:\?|$)/,
+    /^\/api\/editions(?:\?|$)/,
     /^\/api\/download(?:\?|$)/,
     /^\/api\/tags$/
   ];
@@ -296,10 +298,11 @@
       dClose: need(doc, "d-close"),
       dCover: need(doc, "d-cover"),
       dTitle: need(doc, "d-title"),
-      dAuthor: need(doc, "d-author"),
       dProps: need(doc, "d-props"),
+      dDescription: need(doc, "d-description"),
       dActions: need(doc, "d-actions"),
       dFiles: need(doc, "d-files"),
+      dEditions: need(doc, "d-editions"),
       toast: need(doc, "toast"),
       editor: need(doc, "editor"),
       eForm: need(doc, "e-form"),
@@ -400,18 +403,30 @@
       );
       return formats;
     }
+    function editionsNode(book) {
+      if (book.editions < 2) {
+        return null;
+      }
+      const label = `${book.editions} ${plural(book.editions, "издание", "издания", "изданий")}`;
+      return make(doc, "span", "editions-badge", label);
+    }
     function actionsNode(book) {
       const actions = make(doc, "div", "card-actions");
-      const info = make(doc, "button", "icon-btn info");
-      info.type = "button";
-      info.title = "Подробнее";
-      info.setAttribute("aria-label", `Подробнее: ${book.title}`);
-      info.append(svgIcon(doc, "info"));
-      info.onclick = (event) => {
+      const label = state.hostDesktop ? "Открыть в папке" : "Скачать";
+      const files = make(doc, "button", "icon-btn files");
+      files.type = "button";
+      files.title = label;
+      files.setAttribute("aria-label", `${label}: ${book.title}`);
+      files.append(svgIcon(doc, state.hostDesktop ? "folder" : "download"));
+      files.onclick = (event) => {
         event.stopPropagation();
-        deps.openDetails(book);
+        if (state.hostDesktop) {
+          deps.openBook(book);
+        } else {
+          deps.openFiles(book);
+        }
       };
-      actions.append(info);
+      actions.append(files);
       if (state.local) {
         const edit = make(doc, "button", "icon-btn edit");
         edit.type = "button";
@@ -429,11 +444,8 @@
     function primaryAction(node, book) {
       node.tabIndex = 0;
       node.setAttribute("role", "button");
-      node.setAttribute(
-        "aria-label",
-        state.hostDesktop ? `${book.title} — открыть в папке` : `${book.title} — выбрать формат для скачивания`
-      );
-      node.onclick = () => state.hostDesktop ? deps.openBook(book) : deps.openFiles(book);
+      node.setAttribute("aria-label", `${book.title} — подробнее`);
+      node.onclick = () => deps.openDetails(book);
       node.onkeydown = (event) => {
         if (event.target !== node) {
           return;
@@ -462,13 +474,15 @@
       card.title = book.title;
       const thumb = make(doc, "div", "thumb");
       thumb.append(coverNode(book), actionsNode(book));
-      if (book.edited) {
-        thumb.append(make(doc, "div", "edited", "правлено"));
-      }
       const body = make(doc, "div", "card-body");
       body.append(make(doc, "div", "title", book.title));
       body.append(make(doc, "div", "meta", bookMeta(book)));
-      body.append(formatsNode(book));
+      const formats = formatsNode(book);
+      const editions = editionsNode(book);
+      if (editions) {
+        formats.append(editions);
+      }
+      body.append(formats);
       const tagsBox = cardTagsNode(book);
       if (tagsBox) {
         body.append(tagsBox);
@@ -484,8 +498,9 @@
       thumb.append(coverNode(book));
       const main = make(doc, "div", "c-main");
       const title = make(doc, "div", "title", book.title);
-      if (book.edited) {
-        title.append(make(doc, "span", "edited", "правлено"));
+      const editions = editionsNode(book);
+      if (editions) {
+        title.append(editions);
       }
       main.append(title);
       if (book.author) {
@@ -665,31 +680,36 @@
   }
 
   // frontend/src/details.ts
+  function languageName(code) {
+    return new Intl.DisplayNames("ru", { type: "language" }).of(code) ?? code;
+  }
   function createDetails(deps) {
     const { doc, el, state } = deps;
-    function props(book) {
-      const rows = [
-        ["Раздел", book.section || "—"],
-        ["Год", book.year ? String(book.year) : "—"],
-        ["Форматы", book.formats.map((format) => format.toUpperCase()).join(", ")],
+    function rows(book, info) {
+      const year = book.year ?? info.year;
+      const all = [
+        ["Год издания", year ? String(year) : null],
+        ["Автор", book.author || info.author],
+        ["Жанр", info.genre],
+        ["Издательство", info.publisher],
+        ["Язык", info.language ? languageName(info.language) : null],
+        ["ISBN", info.isbn],
+        ["Формат", book.formats.map((format) => format.toUpperCase()).join(", ")],
+        ["Качество", info.has_text == null ? null : info.has_text ? "Текст" : "Скан без текста"],
+        ["Раздел", book.section],
         ["Размер", bytesLabel(book.size_mb)],
+        ["Правки", book.edited ? "есть ручные правки" : null],
         ["Путь", book.key]
       ];
-      if (book.edited) {
-        rows.push(["Правки", "есть ручные правки"]);
-      }
-      return rows;
+      return all.filter((row) => Boolean(row[1]));
     }
-    function openDetails(book) {
-      el.dCover.replaceChildren(deps.cards.coverNode(book));
-      el.dTitle.textContent = book.title;
-      el.dAuthor.textContent = book.author || "автор не указан";
-      el.dAuthor.hidden = false;
+    function renderProps(book, info) {
       el.dProps.replaceChildren(
-        ...props(book).flatMap(([name, value]) => [
-          make(doc, "dt", "", name),
-          make(doc, "dd", "", value)
-        ])
+        ...rows(book, info).map(([name, value]) => {
+          const row = make(doc, "div");
+          row.append(make(doc, "dt", "", name), make(doc, "dd", "", value));
+          return row;
+        })
       );
       if (book.tags.length) {
         const tagsBox = make(doc, "dd", "tags");
@@ -699,8 +719,35 @@
             deps.applyTagFilter(tag.name);
           }
         });
-        el.dProps.append(make(doc, "dt", "", "Теги"), tagsBox);
+        const row = make(doc, "div");
+        row.append(make(doc, "dt", "", "Теги"), tagsBox);
+        el.dProps.append(row);
       }
+    }
+    function renderDescription(text) {
+      const paragraphs = text ? text.split("\n") : [];
+      el.dDescription.replaceChildren(...paragraphs.map((line) => make(doc, "p", "", line)));
+    }
+    let latest = 0;
+    async function loadInfo(book) {
+      const ticket = ++latest;
+      try {
+        const info = await deps.api.get(`/api/info?key=${encodeURIComponent(book.key)}`);
+        if (ticket !== latest) return;
+        renderProps(book, info);
+        renderDescription(info.description);
+      } catch (error) {
+        if (ticket !== latest) return;
+        el.dDescription.replaceChildren(
+          make(doc, "p", "f-meta", `сведения не загрузились: ${error.message}`)
+        );
+      }
+    }
+    function openDetails(book) {
+      el.dCover.replaceChildren(deps.cards.coverNode(book));
+      el.dTitle.textContent = book.title;
+      renderProps(book, {});
+      renderDescription(null);
       const actions = [];
       if (state.hostDesktop) {
         const open = make(doc, "button", "btn primary", "Открыть в папке");
@@ -718,11 +765,134 @@
       }
       el.dActions.replaceChildren(...actions);
       el.dActions.hidden = !actions.length;
-      el.details.showModal();
-      el.dClose.focus();
+      if (!el.details.open) {
+        el.details.showModal();
+        el.dClose.focus();
+      }
+      el.details.scrollTop = 0;
       void deps.fillFiles(el.dFiles, book);
+      void deps.fillEditions(book);
+      void loadInfo(book);
     }
     return { openDetails };
+  }
+
+  // frontend/src/editions.ts
+  var SEARCH_LIMIT = 8;
+  var SEARCH_DELAY_MS = 250;
+  function createEditions(deps) {
+    const { doc, el, state, api } = deps;
+    function bookButton(book, onClick) {
+      const button = make(doc, "button", "edition");
+      button.type = "button";
+      const facts = [book.author, book.year, book.formats.join(", ").toUpperCase(), bytesLabel(book.size_mb)];
+      button.append(
+        make(doc, "span", "f-name", book.title),
+        make(doc, "span", "f-meta", facts.filter(Boolean).join(" · "))
+      );
+      button.onclick = onClick;
+      return button;
+    }
+    async function change(action, payload, book) {
+      try {
+        await api.send(`/api/editions/${action}`, "POST", payload);
+      } catch (error) {
+        deps.toast.show(`Не получилось: ${error.message}`, true);
+        return;
+      }
+      deps.toast.show(action === "join" ? "Книги объединены" : "Издание отделено");
+      if (el.details.open && shown === book.key) {
+        void fillEditions(book);
+      }
+      await Promise.all([deps.loadStatus(), deps.loadSections(), deps.loadFormats(), deps.loadBooks()]);
+    }
+    function joinNode(book, members) {
+      const box = make(doc, "div", "edition-join");
+      const open = make(doc, "button", "btn", "Объединить с…");
+      open.type = "button";
+      const input = make(doc, "input");
+      input.type = "search";
+      input.placeholder = "название или автор другой книги";
+      input.setAttribute("aria-label", "Найти книгу для объединения");
+      input.hidden = true;
+      const results = make(doc, "div", "edition-list");
+      const own = new Set(members.map((item) => item.key));
+      let timer;
+      let latest = 0;
+      async function search() {
+        const ticket = ++latest;
+        const query = input.value.trim();
+        if (!query) {
+          results.replaceChildren();
+          return;
+        }
+        try {
+          const params = new URLSearchParams({ q: query, limit: String(SEARCH_LIMIT) });
+          const data = await api.get(`/api/books?${params}`);
+          if (ticket !== latest) return;
+          const found = data.books.filter((item) => !own.has(item.key));
+          results.replaceChildren(
+            ...found.length ? found.map((item) => bookButton(item, () => void change("join", { key: book.key, other: item.key }, book))) : [make(doc, "div", "f-meta", "ничего не найдено")]
+          );
+        } catch (error) {
+          if (ticket !== latest) return;
+          results.replaceChildren(make(doc, "div", "f-meta", `поиск не удался: ${error.message}`));
+        }
+      }
+      input.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void search(), SEARCH_DELAY_MS);
+      };
+      open.onclick = () => {
+        open.hidden = true;
+        input.hidden = false;
+        input.focus();
+      };
+      box.append(open, input, results);
+      return box;
+    }
+    let shown = "";
+    let latestFill = 0;
+    async function fillEditions(book) {
+      const ticket = ++latestFill;
+      shown = book.key;
+      el.dEditions.replaceChildren();
+      let members;
+      try {
+        members = await api.get(`/api/editions?key=${encodeURIComponent(book.key)}`);
+      } catch (error) {
+        if (ticket === latestFill) {
+          el.dEditions.replaceChildren(
+            make(doc, "div", "f-meta", `издания не загрузились: ${error.message}`)
+          );
+        }
+        return;
+      }
+      if (ticket !== latestFill) return;
+      const nodes = [];
+      if (members.length > 1) {
+        const list = make(doc, "div", "edition-list");
+        for (const item of members) {
+          const button = bookButton(item, () => deps.openDetails(item));
+          if (item.key === book.key) {
+            button.setAttribute("aria-current", "true");
+          }
+          list.append(button);
+        }
+        nodes.push(make(doc, "h3", "", `Издания: ${members.length}`), list);
+        if (state.local) {
+          const split = make(doc, "button", "btn", "Отделить это издание");
+          split.type = "button";
+          split.onclick = () => void change("split", { key: book.key }, book);
+          nodes.push(split);
+        }
+      }
+      if (state.local) {
+        nodes.push(joinNode(book, members));
+      }
+      el.dEditions.replaceChildren(...nodes);
+    }
+    return { fillEditions };
   }
 
   // frontend/src/tag_helpers.ts
@@ -987,7 +1157,6 @@
           return option;
         })
       );
-      el.totalCount.textContent = String(sections.reduce((sum, item) => sum + item.count, 0));
       renderNav();
     }
     return { bind, renderNav, selectSection, selectSort, loadSections };
@@ -1135,6 +1304,7 @@
       state.hostDesktop = status.host_desktop === true;
       doc.body.classList.toggle("remote", !state.local);
       const scanned = status.last_scan ? new Date(status.last_scan * 1e3).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "—";
+      el.totalCount.textContent = String(status.books);
       el.status.replaceChildren();
       if (status.mounted) {
         el.status.textContent = `${status.covers} обложек · скан ${scanned}`;
@@ -1458,15 +1628,18 @@
     }
     const refresh = { loadStatus: status.loadStatus, loadSections: nav.loadSections, loadBooks: catalog.loadBooks, loadFormats };
     const editor = createEditor({ doc, el, state, api, toast, loadTags, ...refresh });
+    const editions = createEditions({ doc, el, state, api, toast, openDetails: (book) => details.openDetails(book), ...refresh });
     const details = createDetails({
       doc,
       el,
       state,
+      api,
       cards,
       openBook,
       editBook: editor.editBook,
       applyTagFilter: filters.applyTagFilter,
-      fillFiles: files.fillFiles
+      fillFiles: files.fillFiles,
+      fillEditions: editions.fillEditions
     });
     const admin = createTagsAdmin({ doc, el, state, api, toast, loadTags, closeNavOnMobile });
     const settings = createSettings({ doc, el, api, toast, closeNavOnMobile, ...refresh });
@@ -1584,6 +1757,21 @@
   }
 
   // frontend/src/pwa.ts
+  var STATUS_BAR_HEIGHT = "36px";
+  function reserveStatusBar() {
+    const coversScreen = window.innerHeight >= window.screen.height - 1;
+    document.documentElement.style.setProperty("--status-bar", coversScreen ? STATUS_BAR_HEIGHT : "0px");
+  }
+  function bindStatusBar() {
+    if (!/Android/.test(navigator.userAgent)) return;
+    reserveStatusBar();
+    let width = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      reserveStatusBar();
+    });
+  }
   function bindPwa() {
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -1593,7 +1781,10 @@
       });
     }
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-    if (standalone) return;
+    if (standalone) {
+      bindStatusBar();
+      return;
+    }
     const btn = document.getElementById("installBtn");
     if (!btn) return;
     let deferredPrompt = null;

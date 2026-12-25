@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Annotated
@@ -20,9 +21,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from booklib import covers, opener, tags
+from booklib import bookinfo, covers, editions, opener, tags
 from booklib.config.settings import field_source, get_settings
 from booklib.db import connect, init_state
+from booklib.editions import GROUP_SQL
 from booklib.errors import LibraryUnavailable
 from booklib.paths import library_root
 from booklib.rootcheck import InvalidRoot, preview_root, validate_root
@@ -32,7 +34,7 @@ from booklib.tools import REQUIRED_TOOLS
 
 SORTS = {
     "title": "title COLLATE unicode_ci ASC",
-    "added": "added_at DESC",
+    "added": "group_added DESC",
     "year": "year IS NULL, year DESC",
     "size": "size DESC",
 }
@@ -87,6 +89,11 @@ def _tag_error(_request, exc: tags.TagError) -> JSONResponse:
 
 class OpenRequest(BaseModel):
     key: str
+
+
+class JoinEditionsRequest(BaseModel):
+    key: str
+    other: str
 
 
 class EditRequest(BaseModel):
@@ -224,7 +231,9 @@ def api_status(request: Request) -> dict:
     local = is_local_request(request)
     with closing(connect()) as conn:
         row = conn.execute(
-            "SELECT COUNT(*) AS total, SUM(missing) AS missing, SUM(has_cover) AS covers FROM books"
+            "SELECT COUNT(*) AS total, SUM(missing) AS missing, SUM(has_cover) AS covers, "
+            f"COUNT(DISTINCT CASE WHEN b.missing = 0 THEN {GROUP_SQL} END) AS books "
+            "FROM books b LEFT JOIN editions e ON e.book_key = b.key"
         ).fetchone()
         last_scan = conn.execute("SELECT v FROM state WHERE k = 'last_scan'").fetchone()
     status = {
@@ -233,6 +242,7 @@ def api_status(request: Request) -> dict:
         "host_desktop": is_host_desktop_request(request),
         "total": row["total"] or 0,
         "missing": row["missing"] or 0,
+        "books": row["books"],
         "covers": row["covers"] or 0,
         "last_scan": float(last_scan["v"]) if last_scan else None,
     }
@@ -248,8 +258,9 @@ def api_sections() -> list[dict]:
     known, _, _ = load_taxonomy()
     with closing(connect()) as conn:
         rows = conn.execute(
-            "SELECT COALESCE(o.section, b.section) AS section, COUNT(*) AS n FROM books b "
-            "LEFT JOIN overrides o ON o.key = b.key "
+            "SELECT COALESCE(o.section, b.section) AS section, "
+            f"COUNT(DISTINCT {GROUP_SQL}) AS n FROM books b "
+            "LEFT JOIN overrides o ON o.key = b.key LEFT JOIN editions e ON e.book_key = b.key "
             "WHERE b.missing = 0 GROUP BY 1"  # по алиасу: 'section' есть в обеих таблицах
         ).fetchall()
 
@@ -269,10 +280,44 @@ def api_formats() -> list[dict]:
     """Сводка форматов для панели фильтров: сколько карточек содержат каждый."""
     with closing(connect()) as conn:
         rows = conn.execute(
-            "SELECT f.value AS name, COUNT(*) AS n FROM books b, json_each(b.formats_json) f "
+            f"SELECT f.value AS name, COUNT(DISTINCT {GROUP_SQL}) AS n FROM books b "
+            "LEFT JOIN editions e ON e.book_key = b.key, json_each(b.formats_json) f "
             "WHERE b.missing = 0 GROUP BY 1 ORDER BY 2 DESC, 1"
         ).fetchall()
     return [{"name": row["name"], "count": row["n"]} for row in rows]
+
+
+# Одна строка выдачи — карточка. editions — сколько всего живых изданий у книги.
+CARD_COLUMNS = f"""
+    b.key, COALESCE(o.title, b.title) AS title, COALESCE(o.author, b.author) AS author, b.year,
+    COALESCE(o.section, b.section) AS section, b.formats_json, b.size, b.has_cover, b.kind, b.dir,
+    b.added_at, (o.key IS NOT NULL) AS edited, {GROUP_SQL} AS group_key,
+    MAX(1, (SELECT COUNT(*) FROM editions same JOIN books sb ON sb.key = same.book_key
+            WHERE same.group_key = e.group_key AND sb.missing = 0)) AS editions
+"""
+CARD_TABLES = (
+    "books b LEFT JOIN overrides o ON o.key = b.key LEFT JOIN editions e ON e.book_key = b.key"
+)
+# Какое издание представляет книгу: с обложкой, новее, полнее.
+LEAD_ORDER = "has_cover DESC, year IS NULL, year DESC, size DESC, key"
+
+
+def _card_payload(row: sqlite3.Row, book_tags: list[dict]) -> dict:
+    return {
+        "key": row["key"],
+        "title": row["title"],
+        "author": row["author"],
+        "year": row["year"],
+        "section": row["section"],
+        "formats": json.loads(row["formats_json"]),
+        "size_mb": round(row["size"] / 1048576, 4),
+        "has_cover": bool(row["has_cover"]),
+        "kind": row["kind"],
+        "dir": row["dir"],
+        "edited": bool(row["edited"]),
+        "editions": row["editions"],
+        "tags": book_tags,
+    }
 
 
 @app.get("/api/books")
@@ -330,42 +375,44 @@ def api_books(
             )
             params.append(tag_id)
 
+    # Издания одной книги сворачиваются в одну карточку. Фильтры применяются до
+    # свёртки: книгу находит любое издание, и показано будет подходящее.
+    matched = f"SELECT {CARD_COLUMNS} FROM {CARD_TABLES} WHERE {' AND '.join(where)}"
     sql = (
-        "SELECT b.key, COALESCE(o.title, b.title) AS title, "
-        "       COALESCE(o.author, b.author) AS author, b.year, "
-        "       COALESCE(o.section, b.section) AS section, b.section_source, "
-        "       b.formats_json, b.primary_file, b.size, b.has_cover, b.kind, b.dir, "
-        "       (o.key IS NOT NULL) AS edited "
-        "FROM books b LEFT JOIN overrides o ON o.key = b.key "
-        f"WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ? OFFSET ?"
+        f"WITH matched AS ({matched}), ranked AS (SELECT *, "
+        f"ROW_NUMBER() OVER (PARTITION BY group_key ORDER BY {LEAD_ORDER}) AS place, "
+        "MAX(added_at) OVER (PARTITION BY group_key) AS group_added FROM matched) "
+        f"SELECT * FROM ranked WHERE place = 1 ORDER BY {order} LIMIT ? OFFSET ?"
     )
     with closing(connect()) as conn:
         rows = conn.execute(sql, (*params, limit, offset)).fetchall()
         total = conn.execute(
-            "SELECT COUNT(*) AS n FROM books b LEFT JOIN overrides o ON o.key = b.key "
+            f"SELECT COUNT(DISTINCT {GROUP_SQL}) AS n FROM {CARD_TABLES} "
             f"WHERE {' AND '.join(where)}",
             tuple(params),
         ).fetchone()["n"]
         book_tags = tags.tags_for(conn, [row["key"] for row in rows])
+    return {
+        "total": total,
+        "books": [_card_payload(row, book_tags.get(row["key"], [])) for row in rows],
+    }
 
-    books = [
-        {
-            "key": row["key"],
-            "title": row["title"],
-            "author": row["author"],
-            "year": row["year"],
-            "section": row["section"],
-            "formats": json.loads(row["formats_json"]),
-            "size_mb": round(row["size"] / 1048576, 1),
-            "has_cover": bool(row["has_cover"]),
-            "kind": row["kind"],
-            "dir": row["dir"],
-            "edited": bool(row["edited"]),
-            "tags": book_tags.get(row["key"], []),
-        }
-        for row in rows
-    ]
-    return {"total": total, "books": books}
+
+@app.get("/api/editions")
+def api_editions(key: str) -> list[dict]:
+    """Все издания книги, начиная с того, что показано в каталоге."""
+    with closing(connect()) as conn:
+        keys = editions.members(conn, key)
+        marks = ", ".join("?" * len(keys))
+        rows = conn.execute(
+            f"SELECT * FROM (SELECT {CARD_COLUMNS} FROM {CARD_TABLES} "
+            f"WHERE b.key IN ({marks})) ORDER BY {LEAD_ORDER}",
+            keys,
+        ).fetchall()
+        book_tags = tags.tags_for(conn, keys)
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"нет такой карточки: {key}")
+    return [_card_payload(row, book_tags.get(row["key"], [])) for row in rows]
 
 
 @app.get("/api/cover")
@@ -393,6 +440,16 @@ def _card_files(key: str, conn: sqlite3.Connection) -> list[str]:
     return json.loads(row["files_json"])
 
 
+@app.get("/api/info")
+def api_info(key: str) -> dict[str, str | int | None]:
+    """Сведения из файлов книги для панели подробностей. Публичная, как /api/books."""
+    with closing(connect()) as conn:
+        info = bookinfo.details(conn, key)
+    if info is None:
+        raise HTTPException(status_code=404, detail=f"нет такой карточки: {key}")
+    return info
+
+
 @app.get("/api/files")
 def api_files(key: str) -> list[dict[str, str | float | None]]:
     """Лист файлов карточки для скачивания: ссылка на каждый формат.
@@ -417,7 +474,7 @@ def api_files(key: str) -> list[dict[str, str | float | None]]:
                 "file": rel,
                 "name": path.name,
                 "format": Path(rel).suffix.lower().lstrip("."),
-                "size_mb": round(size / 1048576, 2) if size is not None else None,
+                "size_mb": round(size / 1048576, 4) if size is not None else None,
             }
         )
     return result
@@ -593,6 +650,25 @@ def api_edit(request: EditRequest) -> dict:
             conn.rollback()
             raise
     return {"action": action, "key": request.key}
+
+
+def _change_editions(change: Callable[[sqlite3.Connection], None]) -> dict:
+    with closing(connect()) as conn:
+        try:
+            change(conn)
+        except editions.EditionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@priv_routes.post("/api/editions/join")
+def api_join_editions(request: JoinEditionsRequest) -> dict:
+    return _change_editions(lambda conn: editions.join(conn, request.key, request.other))
+
+
+@priv_routes.post("/api/editions/split")
+def api_split_edition(request: OpenRequest) -> dict:
+    return _change_editions(lambda conn: editions.split(conn, request.key))
 
 
 @priv_routes.post("/api/tags")

@@ -52,7 +52,9 @@ src/booklib/grouping.py         обход дерева → карточки (Bo
 src/booklib/scanner.py          инкрементальный диф карточек → СУБД
 src/booklib/meta.py             нормализация имени файла, название/автор/год
 src/booklib/covers.py           превью: pdftocairo / ddjvu+Pillow / zip(epub) / base64(fb2)
-src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → rules.json → «Новое»
+src/booklib/bookinfo.py         сведения из файлов книги → таблица book_info (`booklib cards`)
+src/booklib/editions.py         издания одной книги: правило, таблица editions (auto/manual), показ одной карточкой
+src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → жанр файла → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
 src/booklib/opener.py           DBus FileManager1.ShowItems, запасной xdg-open
@@ -120,15 +122,22 @@ Typer-callback и lifespan FastAPI): миграция legacy-состояния 
   намеренно: слово `embedded` в имени `programming-embedded/` утаскивало все 136
   файлов этой папки в один раздел. Физической раскладке доверять нельзя — там же
   лежит анархистская литература.
+- **Ключи `directories` в `taxonomy.json` — полный путь от корня.** Папки Лема и
+  Стругацких переехали в `художественная литература/`, ключи остались без префикса,
+  и около 650 книг молча лежали в «Новом». А сборная папка (`other`) не раздел:
+  её целиком записали в «Научную фантастику» вместе с учебниками и дипломом.
+- **Художественным книгам автотеги ставятся только по правилам с `"fiction": true`**:
+  иначе «Сказки роботов» получают «робототехнику».
 - **Порядок источника обложки ≠ порядок primary_file.** Обложка: epub → fb2 → pdf →
   djvu (в epub настоящая обложка, первая страница PDF часто оказывается схемой).
   `primary_file` для nemo: pdf → djvu → epub → fb2 → rtf.
 - **`GROUP BY section` неоднозначен** — колонка есть и в `books`, и в `overrides`.
 - **Окно nemo называется именем папки**, а не «nemo». Проверять открытие через
   `wmctrl -l | grep <имя папки>`, иначе покажется, что ShowItems не сработал.
-- **Клик по карточке с телефона нельзя оставлять на `/api/open`** — это откроет
-  nemo на ПК, а не скачает книгу. Клик разводится по роли: локально — nemo
-  (`openBook`), удалённо — лист файлов `/api/files` со ссылками на скачивание
+- **Кнопку файлов с телефона нельзя вести на `/api/open`** — это откроет
+  nemo на ПК, а не скачает книгу. Клик по карточке открывает подробности, а
+  кнопка файлов разводится по роли: локально — nemo (`openBook`), удалённо —
+  лист файлов `/api/files` со ссылками на скачивание
   (`openFiles`). Роль берётся из `/api/status.local`.
 - **`/api/download` валидирует файл по whitelist'у из `files_json` карточки ПЛЮС
   `resolve()/is_relative_to()` корня** — любой из двух guard'ов в одиночку
@@ -200,6 +209,10 @@ make restart logs                         # systemd --user сервис
 uv run booklib scan --dry-run             # статистика без записи в СУБД
 uv run booklib scan --show "Эвола"        # как сгруппировались файлы
 uv run booklib covers --report            # книги без обложки и причины
+uv run booklib cards                      # издательство, язык, описание из файлов книг
+uv run booklib cards --report             # заполненность полей без чтения файлов
+uv run booklib describe texts.json        # загрузить написанные описания (таблица descriptions)
+uv run booklib editions                   # что объединилось бы в одну книгу, без записи
 uv run booklib sections                   # применить разделы
 uv run booklib tags --dry-run             # покрытие автотегами без записи
 uv run booklib classify "путь/файл.pdf"   # куда попадёт новая книга

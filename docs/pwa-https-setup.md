@@ -1,14 +1,14 @@
 # Локальный HTTPS для PWA на Android
 
 Service worker и установка PWA требуют **secure context**. `localhost` — исключение,
-но `http://archlinux.local:8765` на телефоне secure context не является.
+но `http://archlinux.local:29573` на телефоне secure context не является.
 
 Решение: системный Caddy как reverse proxy с локальным CA-сертификатом.
 
 ## Архитектура
 
 ```
-Android-телефон ──HTTPS──▶ Caddy (:443) ──HTTP──▶ Booklib (127.0.0.1:8765)
+Android-телефон ──HTTPS──▶ Caddy (:443) ──HTTP──▶ Booklib (127.0.0.1:29573)
                                   │
                                   ├── TLS-сертификат от локального CA
                                   ├── Admin только для 192.168.0.0/24
@@ -16,7 +16,7 @@ Android-телефон ──HTTPS──▶ Caddy (:443) ──HTTP──▶ Boo
                                   └── CA-сертификат установлен на телефоне
 ```
 
-Booklib продолжает слушать `127.0.0.1:8765` и не знает о TLS. Caddy удаляет
+Booklib продолжает слушать `127.0.0.1:29573` и не знает о TLS. Caddy удаляет
 присланные клиентом маркеры и сам выдаёт `X-Booklib-Admin: 1` только клиентам
 доверенной LAN `192.168.0.0/24`; остальные получают `X-Booklib-Remote: 1`.
 
@@ -93,7 +93,7 @@ https://archlinux.local {
         request_header -X-Booklib-Admin
         request_header -X-Booklib-Desktop
         request_header -X-Booklib-Remote
-        reverse_proxy 127.0.0.1:8765 {
+        reverse_proxy 127.0.0.1:29573 {
             header_up X-Booklib-Admin "1"
             header_up X-Booklib-Desktop "1"
         }
@@ -104,7 +104,7 @@ https://archlinux.local {
         request_header -X-Booklib-Admin
         request_header -X-Booklib-Desktop
         request_header -X-Booklib-Remote
-        reverse_proxy 127.0.0.1:8765 {
+        reverse_proxy 127.0.0.1:29573 {
             header_up X-Booklib-Admin "1"
         }
     }
@@ -114,7 +114,7 @@ https://archlinux.local {
         request_header -X-Booklib-Admin
         request_header -X-Booklib-Desktop
         request_header -X-Booklib-Remote
-        reverse_proxy 127.0.0.1:8765 {
+        reverse_proxy 127.0.0.1:29573 {
             header_up X-Booklib-Remote "1"
         }
     }
@@ -190,7 +190,7 @@ https://archlinux.local/
 
 ## Проверка работы
 
-1. На ПК: `http://localhost:8765/api/status` возвращает `local: true`; настройки,
+1. На ПК: `http://localhost:29573/api/status` возвращает `local: true`; настройки,
    словарь тегов и «Обновить» видны.
 2. На устройстве с IP из `192.168.0.0/24`: `https://archlinux.local/api/status`
    возвращает `local: true`; тот же полный интерфейс и административные API доступны.
@@ -217,20 +217,32 @@ getent hosts archlinux.local
 
 Адрес должен быть LAN-адресом `192.168.0.0/24`, а не адресом Docker
 `172.16.0.0/12`. IPv6 mDNS отключён намеренно: Caddy принимает административные
-запросы только из доверенной IPv4-подсети. На этом хосте LAN-интерфейс — `enp8s0`;
-в `/etc/avahi/avahi-daemon.conf` задайте:
+запросы только из доверенной IPv4-подсети. Узнайте имя LAN-интерфейса (слово
+после `dev`):
+
+```bash
+ip route show default
+```
+
+В `/etc/avahi/avahi-daemon.conf` укажите его в `allow-interfaces`, например для
+`enp3s0`:
 
 ```ini
 [server]
-allow-interfaces=enp8s0
+allow-interfaces=enp3s0
 use-ipv6=no
 
 [publish]
 publish-aaaa-on-ipv4=no
 ```
 
-Затем выполните `sudo systemctl reload avahi-daemon` и повторите `getent hosts
+Затем выполните `sudo systemctl restart avahi-daemon` и повторите `getent hosts
 archlinux.local`.
+
+Имя интерфейса может измениться, например после перестановки карт PCIe. Тогда
+Avahi запущен, но не работает ни на одном интерфейсе, и `archlinux.local` не
+находится. Исправьте `allow-interfaces` и перезапустите службу; в `journalctl -u
+avahi-daemon` должна появиться строка `Joining mDNS multicast group on interface`.
 
 Если не разрешается — установить `nss-mdns` и включить `avahi-daemon`:
 
@@ -261,7 +273,7 @@ sudo systemctl enable --now avahi-daemon
 
 Корректность схемы требует трёх свойств:
 
-1. **Caddy — единственный процесс, способный соединиться с `127.0.0.1:8765`.**
+1. **Caddy — единственный процесс, способный соединиться с `127.0.0.1:29573`.**
    Любой другой локальный процесс может отправлять запросы напрямую без маркера
    и получать полные привилегии. Это допустимо для домашнего ПК, но требует
    контроля запущенных процессов.

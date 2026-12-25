@@ -12,7 +12,7 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=14">
 <!-- Тема ставится до первой отрисовки, иначе светлая тема «мигает» тёмной. -->
 <script>
   (function () {
@@ -183,21 +183,20 @@
   </div>
 </dialog>
 
-<!-- Подробности книги: открываются только кнопкой «i», основной клик по карточке
-     по-прежнему открывает папку (хост) или лист форматов (остальные). -->
+<!-- Подробности книги: открываются кликом по карточке. -->
 <dialog id="details" class="drawer" aria-labelledby="d-title">
   <div class="dlg-body">
     <div class="dlg-head">
-      <span></span>
+      <h2 id="d-title"></h2>
       <button type="button" id="d-close" class="dlg-close" aria-label="Закрыть"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <div class="d-cover" id="d-cover"></div>
-    <h2 id="d-title"></h2>
-    <p id="d-author"></p>
     <dl class="d-props" id="d-props"></dl>
+    <div id="d-description"></div>
     <div class="d-actions" id="d-actions"></div>
     <h3>Файлы</h3>
     <div id="d-files"></div>
+    <div id="d-editions"></div>
   </div>
 </dialog>
 
@@ -254,6 +253,6 @@
 </dialog>
 
 <div id="toast" role="status" hidden></div>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=14"></script>
 </body>
 </html>

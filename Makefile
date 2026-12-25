@@ -22,7 +22,7 @@ help:
 	@echo "  make covers           - догенерировать обложки"
 	@echo "  make sections         - применить разделы и показать раскладку"
 	@echo "  make doctor           - проверка окружения"
-	@echo "  make serve            - поднять витрину вручную (127.0.0.1:8765)"
+	@echo "  make serve            - поднять витрину вручную (127.0.0.1:29573)"
 	@echo "  make restart          - перезапустить systemd --user сервис"
 	@echo "  make logs             - журнал сервиса"
 

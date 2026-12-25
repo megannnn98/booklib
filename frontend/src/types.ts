@@ -9,6 +9,8 @@ export interface StatusResponse {
   host_desktop: boolean;
   total: number;
   missing: number;
+  /** Книг в каталоге: издания одной книги считаются один раз. */
+  books: number;
   covers: number;
   last_scan: number | null;
   root?: string;
@@ -58,12 +60,27 @@ export interface BookDto {
   kind: string;
   dir: string;
   edited: boolean;
+  /** Сколько изданий у книги, включая это. */
+  editions: number;
   tags: BookTagDto[];
 }
 
 export interface BooksResponse {
   total: number;
   books: BookDto[];
+}
+
+/** `GET /api/info`: сведения из файлов книги; null — в файлах поля нет. */
+export interface BookInfoDto {
+  author: string | null;
+  year: number | null;
+  publisher: string | null;
+  language: string | null;
+  genre: string | null;
+  isbn: string | null;
+  description: string | null;
+  /** 1 — есть текст, 0 — скан без текстового слоя. */
+  has_text: number | null;
 }
 
 /** `GET /api/files`: один файл карточки. `size_mb` null, если stat не удался. */
@@ -83,6 +100,8 @@ export interface RescanResult {
   restored: number;
   covers_built: number;
   covers_failed: number;
+  info_read: number;
+  info_failed: number;
   elapsed: number;
 }
 

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from booklib import tags, taxonomy
 from booklib.config.settings import get_settings
+from booklib.genres import FICTION_SECTION, SF_SECTION
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,8 @@ class TagRule:
     tag: str
     kind: str
     pattern: re.Pattern[str]
+    # Ставить ли тег художественным книгам: «Сказки роботов» — не робототехника.
+    fiction: bool = False
 
 
 def load_rules(path: Path | None = None) -> list[TagRule]:
@@ -40,6 +43,7 @@ def load_rules(path: Path | None = None) -> list[TagRule]:
             tag=tags.normalize(item["tag"]),
             kind=item.get("kind", "custom"),
             pattern=re.compile(item["pattern"], re.IGNORECASE),
+            fiction=item.get("fiction", False),
         )
         for item in data.get("rules", [])
     ]
@@ -105,15 +109,17 @@ def _rebuild(conn: sqlite3.Connection, rules: list[TagRule]) -> dict[str, int]:
     # зацепиться.
     rows = conn.execute(
         "SELECT b.key, COALESCE(o.title, b.title) AS title, "
-        "COALESCE(o.author, b.author) AS author "
+        "COALESCE(o.author, b.author) AS author, "
+        "COALESCE(o.section, b.section) AS section "
         "FROM books b LEFT JOIN overrides o ON o.key = b.key"
     ).fetchall()
     for row in rows:
         stats["books"] += 1
         text = match_text(row["key"], row["title"], row["author"])
+        is_fiction = row["section"] in (SF_SECTION, FICTION_SECTION)
         matched = False
         for rule in rules:
-            if not rule.pattern.search(text):
+            if (is_fiction and not rule.fiction) or not rule.pattern.search(text):
                 continue
             matched = True
             # OR IGNORE, а не проверка наличия: строка (book_key, tag_id)

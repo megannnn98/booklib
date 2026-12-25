@@ -34,6 +34,7 @@ describe("createApi privileged header", () => {
     ["GET", "/api/books?section=*&sort=title&limit=120&offset=0"],
     ["GET", "/api/tags"],
     ["GET", "/api/files?key=a"],
+    ["GET", "/api/info?key=a"],
     ["GET", "/api/cover?key=a"],
     ["GET", "/api/download?key=a&file=a.pdf"],
   ])("sends no X-Booklib for public %s %s", async (method, path) => {

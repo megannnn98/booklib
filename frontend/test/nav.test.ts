@@ -159,7 +159,6 @@ describe("loadSections", () => {
 
     expect(backend.find("GET", "/api/sections")).toBeDefined();
     expect(state.sections).toEqual([]);
-    expect(el.totalCount.textContent).toBe("0");
     expect(el.sectionsList.querySelectorAll("option")).toHaveLength(0);
   });
 
@@ -185,7 +184,6 @@ describe("loadSections", () => {
     await nav.loadSections();
 
     expect(state.sections).toHaveLength(2);
-    expect(el.totalCount.textContent).toBe("110");
     expect([...el.sectionsList.querySelectorAll("option")].map((o) => o.value)).toEqual([
       "Математика",
       "История",

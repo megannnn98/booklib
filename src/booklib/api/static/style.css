@@ -23,7 +23,9 @@
   --radius: 10px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
+  /* --status-bar ставит pwa.ts: Firefox рисует PWA под строкой состояния, но
+     safe-area-inset-top при этом равен 0. */
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--status-bar, 0px));
 }
 
 :root[data-theme="light"] {
@@ -94,7 +96,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 16px 12px;
+  padding: calc(16px + var(--safe-t)) 16px 12px;
   color: var(--accent);
   font-size: 17px;
   font-weight: 650;
@@ -372,7 +374,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
   flex-direction: column;
   justify-content: space-between;
   height: 100%;
-  padding: 34px 12px 12px 18px;  /* сверху место под «правлено» и кнопки */
+  padding: 34px 12px 12px 18px;  /* сверху место под кнопки */
   background:
     linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 6px, transparent 6px),
     linear-gradient(160deg, hsl(var(--ph-hue, 35) 28% 30%), hsl(var(--ph-hue, 35) 30% 16%));
@@ -480,18 +482,6 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .icon-btn .icon { width: 16px; height: 16px; }
 .icon-btn:hover { background: var(--accent); color: var(--accent-ink); }
 
-.edited {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 50px; overflow: hidden; }
 .tags .tag-chip { min-height: 22px; padding: 1px 7px; font-size: 11px; }
 .tag-more { color: var(--muted); font-size: 11px; align-self: center; }
@@ -514,7 +504,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 
 .list-head {
   position: sticky;
-  top: 63px;
+  top: calc(63px + var(--safe-t));
   z-index: 5;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
@@ -560,7 +550,6 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .row .title { -webkit-line-clamp: 2; }
 .row .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .edited { position: static; display: inline-block; margin-left: 6px; vertical-align: 1px; }
 .row .card-actions { position: static; opacity: 1; justify-content: flex-end; }
 .row .icon-btn { background: transparent; color: var(--muted); }
 .row .icon-btn:hover { background: var(--panel-hi); color: var(--accent); }
@@ -745,29 +734,41 @@ dialog.drawer {
 dialog.drawer[open] { animation: slide 0.22s var(--ease); }
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
 
-dialog.drawer .dlg-body { height: 100%; max-height: none; padding-bottom: calc(20px + var(--safe-b)); }
+dialog.drawer .dlg-body {
+  height: 100%;
+  max-height: none;
+  padding-top: calc(20px + var(--safe-t));
+  padding-bottom: calc(20px + var(--safe-b));
+}
 
+/* карточка книги: обложка справа, поля «Имя: значение» и описание обтекают её */
 .d-cover {
-  height: 300px;
-  margin-bottom: 16px;
+  float: right;
+  width: 42%;
+  margin: 0 0 12px 16px;
   border-radius: var(--radius);
   background: var(--cover-bg);
   overflow: hidden;
 }
 
-.d-cover img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.d-cover .placeholder { width: 200px; margin: 0 auto; }
+.d-cover img { width: 100%; height: auto; max-height: 300px; object-fit: contain; display: block; }
+.d-cover .placeholder { width: 100%; }
 
 #d-title { margin: 0; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
-#d-author { margin: 4px 0 0; color: var(--muted); }
 
-.d-props { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 16px 0 0; font-size: 13px; }
-.d-props dt { color: var(--muted); }
-.d-props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.d-props { margin: 0; font-size: 14px; line-height: 1.45; }
+.d-props > div { margin-bottom: 7px; }
+.d-props dt { display: inline; font-weight: 650; }
+.d-props dt::after { content: ": "; }
+.d-props dd { display: inline; margin: 0; overflow-wrap: anywhere; }
+.d-props dd.tags { display: flex; max-height: none; margin: 4px 0 0; }
 
-.d-props .tags { max-height: none; margin: 0; }
+#d-description { margin-top: 12px; font-size: 14px; line-height: 1.55; }
+#d-description p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#d-description p:first-child:not(.f-meta)::before { content: "Описание: "; font-weight: 650; }
+#d-description .f-meta { color: var(--muted); }
 
-.d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.d-actions { clear: both; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 
 /* лист файлов: и в диалоге форматов, и в подробностях */
 #files-list, #d-files { display: flex; flex-direction: column; gap: 6px; }
@@ -930,7 +931,6 @@ body.remote .admin-only, body.remote .edit { display: none !important; }
   @keyframes sheet { from { transform: translateY(30px); opacity: 0; } }
 
   dialog.drawer { width: 100vw; border-width: 0; }
-  .d-cover { height: 260px; }
   .dlg-close { width: 44px; height: 44px; }
   dialog menu button, #ta-actions button, #e-tags-row button { min-height: 44px; }
   dialog input:not([type="checkbox"]), dialog select, dialog textarea { font-size: 16px; }
@@ -939,3 +939,34 @@ body.remote .admin-only, body.remote .edit { display: none !important; }
 }
 
 .m-extra { display: none; }
+
+/* --- Издания одной книги ------------------------------------------------- */
+.editions-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.row .title .editions-badge { margin-left: 6px; }
+#d-editions .f-meta { color: var(--muted); font-size: 12px; }
+.edition-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.edition {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.edition .f-name { font-size: 13px; overflow-wrap: anywhere; }
+.edition:hover, .edition[aria-current] { border-color: var(--accent); }
+.edition-join { margin-top: 10px; }
+.edition-join input { width: 100%; margin-bottom: 8px; }

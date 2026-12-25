@@ -14,7 +14,7 @@ def test_serve_disables_uvicorn_proxy_headers(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "booklib.cli.app.get_settings",
-        lambda: SimpleNamespace(host="127.0.0.1", port=8765, scan_on_start=False),
+        lambda: SimpleNamespace(host="127.0.0.1", port=29573, scan_on_start=False),
     )
     monkeypatch.setattr(
         "booklib.cli.app.uvicorn.run",

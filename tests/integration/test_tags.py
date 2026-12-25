@@ -18,7 +18,7 @@ OWN_PAGE = {"X-Booklib": "1"}
 
 def _client(library: Path, db: sqlite3.Connection) -> TestClient:
     make_book(library, "philosophy/Эвола - Даосизм - 2020.pdf")
-    make_book(library, "philosophy/Гегель - Наука логики - 1812.pdf")
+    make_book(library, "philosophy/Гегель - Наука логики - 1812.pdf", b"hegel")
     sync(db, collect_groups())
     apply_sections(db)
     db.commit()
@@ -361,7 +361,7 @@ def test_tags_survive_rescan_and_book_disappearance(library: Path, db: sqlite3.C
     # тег не удалён и не осиротел — просто не считает пропавшую книгу
     assert client.get("/api/tags").json()[0]["count"] == 0
 
-    make_book(library, "philosophy/Гегель - Наука логики - 1812.pdf")
+    make_book(library, "philosophy/Гегель - Наука логики - 1812.pdf", b"hegel")
     assert client.post("/api/rescan", headers=OWN_PAGE).status_code == 200
     restored = next(b for b in client.get("/api/books").json()["books"] if b["key"] == LOGIC)
     assert [tag["name"] for tag in restored["tags"]] == ["Гегель"]

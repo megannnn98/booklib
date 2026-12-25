@@ -3,6 +3,7 @@ import { createCards } from './cards';
 import { createCatalog } from './catalog';
 import { createState, resetAllFilters } from './catalog_state';
 import { createDetails } from './details';
+import { createEditions } from './editions';
 import { findElements } from './dom';
 import { createEditor } from './editor';
 import { createFiles } from './files';
@@ -66,8 +67,9 @@ export function createApp(doc: Document, api: ApiClient, storage: PreferenceStor
   }
   const refresh = { loadStatus: status.loadStatus, loadSections: nav.loadSections, loadBooks: catalog.loadBooks, loadFormats };
   const editor = createEditor({ doc, el, state, api, toast, loadTags, ...refresh });
-  const details = createDetails({ doc, el, state, cards, openBook, editBook: editor.editBook,
-    applyTagFilter: filters.applyTagFilter, fillFiles: files.fillFiles });
+  const editions = createEditions({ doc, el, state, api, toast, openDetails: (book) => details.openDetails(book), ...refresh });
+  const details = createDetails({ doc, el, state, api, cards, openBook, editBook: editor.editBook,
+    applyTagFilter: filters.applyTagFilter, fillFiles: files.fillFiles, fillEditions: editions.fillEditions });
   const admin = createTagsAdmin({ doc, el, state, api, toast, loadTags, closeNavOnMobile });
   const settings = createSettings({ doc, el, api, toast, closeNavOnMobile, ...refresh });
   const rescan = createRescan({ el, api, toast, ...refresh });
