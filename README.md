@@ -38,7 +38,7 @@ uv run booklib doctor   # что не хватает — скажет здесь
 uv run booklib serve    # или systemd-юнит, см. ниже
 ```
 
-Открыть http://127.0.0.1:8765, шестерёнка в шапке → указать путь к своим
+Открыть http://127.0.0.1:29573, шестерёнка в шапке → указать путь к своим
 книгам → «Применить». То же из консоли:
 
 ```bash
@@ -51,8 +51,8 @@ uv run booklib config --root ~/Books   # вместо ~/Books — свой пу�
 ## Запуск и остановка
 
 Сервис живёт как systemd unit пользователя `booklib.service` и слушает
-`http://<IP-ПК>:8765` на всех интерфейсах (`BOOKLIB_HOST=0.0.0.0` в юните);
-с самого ПК привычный адрес — http://127.0.0.1:8765. Чтобы вернуть сервис на
+`http://<IP-ПК>:29573` на всех интерфейсах (`BOOKLIB_HOST=0.0.0.0` в юните);
+с самого ПК привычный адрес — http://127.0.0.1:29573. Чтобы вернуть сервис на
 петлю, поменяйте `Environment=BOOKLIB_HOST` в `booklib.service`, затем
 `systemctl --user daemon-reload` и `systemctl --user restart booklib.service`.
 
@@ -310,15 +310,15 @@ uv run booklib classify "новое/Гудфеллоу - Глубокое обу
 # Для новой машины: реклама себя в .local, чтобы не запоминать IP.
 sudo systemctl enable --now avahi-daemon
 
-# опционально: /etc/avahi/services/booklib.service (_http._tcp, порт 8765)
+# опционально: /etc/avahi/services/booklib.service (_http._tcp, порт 29573)
 
 # Проверка, что booklib уже слушает сеть:
-ss -tlnp '( sport = :8765 )'
-# ожидаемо: 0.0.0.0:8765
+ss -tlnp '( sport = :29573 )'
+# ожидаемо: 0.0.0.0:29573
 ```
 
-Адрес: `http://archlinux.local:8765` (или надёжный запасной вариант
-`http://<IP-ПК>:8765`). На Android `.local` в браузере разрешается не всегда,
+Адрес: `http://archlinux.local:29573` (или надёжный запасной вариант
+`http://<IP-ПК>:29573`). На Android `.local` в браузере разрешается не всегда,
 поэтому держите закладку с IP.
 
 Что доступно гостю:

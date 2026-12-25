@@ -41,7 +41,7 @@ export function settingsResponse(overrides: Partial<SettingsResponse> = {}): Set
     mounted: true,
     read_only: {
       host: "127.0.0.1",
-      port: 8765,
+      port: 29573,
       cover_width: 400,
       cover_max_height: 600,
       cover_quality: 80,

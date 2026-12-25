@@ -162,7 +162,8 @@ class Settings(BaseSettings):
 
     # HTTP. Менять host на 0.0.0.0 нельзя: /api/open запускает процессы в сессии.
     host: str = "127.0.0.1"
-    port: int = 8765
+    # Порт намеренно непопулярный и ниже эфемерного диапазона Linux (32768+).
+    port: int = 29573
     scan_on_start: bool = True
 
     # Превью

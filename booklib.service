@@ -16,7 +16,7 @@ RestartSec=5
 # Caddy — единственная точка входа из LAN. Привязка к loopback не позволяет
 # обойти его маркировку доверенной сети прямым запросом или Docker-бриджем.
 Environment=BOOKLIB_HOST=127.0.0.1
-Environment=BOOKLIB_PORT=8765
+Environment=BOOKLIB_PORT=29573
 # Рескан при старте: инкрементальный, на неизменной библиотеке ~0.1 с.
 Environment=BOOKLIB_SCAN_ON_START=true
 
