@@ -2,12 +2,15 @@
 
 // Инвариант: поднимать версию при ЛЮБОМ изменении файлов из STATIC_ASSETS,
 // иначе cache-first будет раздавать старую статику навсегда.
-const CACHE_VERSION = "booklib-sw-v9";
+// Тот же номер стоит в ?v= у style.css и app.js — здесь и в index.html. Страница
+// идёт network-first, стили и скрипт cache-first: без номера в адресе прежний SW
+// отдал бы к новой странице старый CSS.
+const CACHE_VERSION = "booklib-sw-v10";
 
 const STATIC_ASSETS = [
   "/",
-  "/static/style.css",
-  "/static/app.js",
+  "/static/style.css?v=10",
+  "/static/app.js?v=10",
   "/static/manifest.webmanifest",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
@@ -41,7 +44,10 @@ p{color:#8b93a3;margin-bottom:8px}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(STATIC_ASSETS))
+    // reload: мимо HTTP-кэша браузера, иначе в новый кэш может попасть старый файл.
+    caches.open(CACHE_VERSION).then((cache) =>
+      cache.addAll(STATIC_ASSETS.map((url) => new Request(url, { cache: "reload" })))
+    )
   );
   self.skipWaiting();
 });
