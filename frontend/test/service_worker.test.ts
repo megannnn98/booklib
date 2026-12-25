@@ -11,7 +11,7 @@ interface WorkerEvent {
 
 function worker() {
   const handlers = new Map<string, (event: WorkerEvent) => void>();
-  const addAll = vi.fn(async (_urls: string[]) => {});
+  const addAll = vi.fn(async (_requests: Array<{ url: string; cache?: string }>) => {});
   const cacheDelete = vi.fn(async (_key: string) => true);
   const self = {
     location: { origin: 'https://books.example' },
@@ -21,25 +21,32 @@ function worker() {
   };
   const caches = {
     open: vi.fn(async (_name: string) => ({ addAll })),
-    keys: vi.fn(async () => ['booklib-sw-v8', 'booklib-sw-v9', 'other-app']),
+    keys: vi.fn(async () => ['booklib-sw-v10', 'booklib-sw-v11', 'other-app']),
     delete: cacheDelete,
   };
-  runInNewContext(readFileSync('src/booklib/api/static/sw.js', 'utf8'), { self, caches, URL, Response });
+  // Request из Node не принимает относительный адрес, браузерный — принимает.
+  class WorkerRequest {
+    readonly cache?: string;
+    constructor(readonly url: string, init: { cache?: string } = {}) { this.cache = init.cache; }
+  }
+  runInNewContext(readFileSync('src/booklib/api/static/sw.js', 'utf8'), { self, caches, URL, Response, Request: WorkerRequest });
   return { handlers, addAll, cacheDelete, caches };
 }
 
-it('installs v9 with the bundled app and only assets present in the Python package', async () => {
+it('installs v11 with the bundled app and only assets present in the Python package', async () => {
   const { handlers, caches, addAll } = worker();
   let pending: Promise<unknown> | undefined;
   handlers.get('install')?.({ waitUntil: (work) => { pending = work; }, respondWith: vi.fn() });
   await pending;
-  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v9');
-  const urls = addAll.mock.calls[0]?.[0] ?? [];
-  expect(urls).toContain('/static/app.js');
+  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v11');
+  const requests = addAll.mock.calls[0]?.[0] ?? [];
+  expect(requests.every((request) => request.cache === 'reload')).toBe(true);
+  const urls = requests.map((request) => request.url);
+  expect(urls).toContain('/static/app.js?v=11');
   expect(urls).not.toContain('/static/ui_helpers.js');
   expect(urls).not.toContain('/static/tag_helpers.js');
   for (const url of urls) {
-    const relative = url === '/' ? 'index.html' : url.replace('/static/', '');
+    const relative = url === '/' ? 'index.html' : url.replace('/static/', '').replace(/\?.*$/, '');
     expect(existsSync(path.join('src/booklib/api/static', relative))).toBe(true);
   }
 });
@@ -49,7 +56,7 @@ it('removes obsolete booklib caches while keeping the active version and other a
   let pending: Promise<unknown> | undefined;
   handlers.get('activate')?.({ waitUntil: (work) => { pending = work; }, respondWith: vi.fn() });
   await pending;
-  expect(cacheDelete.mock.calls).toEqual([['booklib-sw-v8']]);
+  expect(cacheDelete.mock.calls).toEqual([['booklib-sw-v10']]);
 });
 
 it.each([

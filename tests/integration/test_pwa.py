@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 from pathlib import Path
 
@@ -149,7 +150,7 @@ def test_html_includes_sw_registration() -> None:
 
 def test_html_loads_single_bundled_app() -> None:
     html = client().get("/").text
-    assert '<script src="/static/app.js"></script>' in html
+    assert re.search(r'<script src="/static/app\.js\?v=\d+"></script>', html)
     assert "/static/tag_helpers.js" not in html
     assert "/static/ui_helpers.js" not in html
     js = client().get("/static/app.js")
@@ -160,7 +161,7 @@ def test_html_loads_single_bundled_app() -> None:
 
 def test_service_worker_caches_bundled_app() -> None:
     sw = client().get("/sw.js").text
-    assert '"/static/app.js"' in sw
+    assert '"/static/app.js?v=' in sw
     assert "/static/ui_helpers.js" not in sw
     assert "/static/tag_helpers.js" not in sw
 
@@ -221,8 +222,20 @@ def test_sw_not_cached_by_browser() -> None:
 def test_service_worker_cache_cleanup_uses_prefix() -> None:
     """SW должен удалять только кэши с префиксом booklib-, не трогать чужие."""
     sw = client().get("/sw.js").text
-    assert 'const CACHE_VERSION = "booklib-sw-v9"' in sw
+    assert 'const CACHE_VERSION = "booklib-sw-v11"' in sw
     assert 'startsWith("booklib-")' in sw
+
+
+def test_page_and_service_worker_share_asset_version() -> None:
+    """Номер в ?v= страницы и SW равен CACHE_VERSION: иначе PWA смешает версии."""
+    html = client().get("/").text
+    sw = client().get("/sw.js").text
+    version = re.search(r'CACHE_VERSION = "booklib-sw-v(\d+)"', sw)
+    assert version is not None
+    for asset in ("style.css", "app.js"):
+        url = f'"/static/{asset}?v={version[1]}"'
+        assert url in html
+        assert url in sw
 
 
 # ---------- прокси-заголовок и определение клиента ----------

@@ -217,20 +217,32 @@ getent hosts archlinux.local
 
 Адрес должен быть LAN-адресом `192.168.0.0/24`, а не адресом Docker
 `172.16.0.0/12`. IPv6 mDNS отключён намеренно: Caddy принимает административные
-запросы только из доверенной IPv4-подсети. На этом хосте LAN-интерфейс — `enp8s0`;
-в `/etc/avahi/avahi-daemon.conf` задайте:
+запросы только из доверенной IPv4-подсети. Узнайте имя LAN-интерфейса (слово
+после `dev`):
+
+```bash
+ip route show default
+```
+
+В `/etc/avahi/avahi-daemon.conf` укажите его в `allow-interfaces`, например для
+`enp3s0`:
 
 ```ini
 [server]
-allow-interfaces=enp8s0
+allow-interfaces=enp3s0
 use-ipv6=no
 
 [publish]
 publish-aaaa-on-ipv4=no
 ```
 
-Затем выполните `sudo systemctl reload avahi-daemon` и повторите `getent hosts
+Затем выполните `sudo systemctl restart avahi-daemon` и повторите `getent hosts
 archlinux.local`.
+
+Имя интерфейса может измениться, например после перестановки карт PCIe. Тогда
+Avahi запущен, но не работает ни на одном интерфейсе, и `archlinux.local` не
+находится. Исправьте `allow-interfaces` и перезапустите службу; в `journalctl -u
+avahi-daemon` должна появиться строка `Joining mDNS multicast group on interface`.
 
 Если не разрешается — установить `nss-mdns` и включить `avahi-daemon`:
 

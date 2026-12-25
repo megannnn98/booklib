@@ -23,7 +23,9 @@
   --radius: 10px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
+  /* --status-bar ставит pwa.ts: Firefox рисует PWA под строкой состояния, но
+     safe-area-inset-top при этом равен 0. */
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--status-bar, 0px));
 }
 
 :root[data-theme="light"] {
@@ -94,7 +96,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 16px 12px;
+  padding: calc(16px + var(--safe-t)) 16px 12px;
   color: var(--accent);
   font-size: 17px;
   font-weight: 650;
@@ -514,7 +516,7 @@ body.nav-collapsed #sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 
 .list-head {
   position: sticky;
-  top: 63px;
+  top: calc(63px + var(--safe-t));
   z-index: 5;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
@@ -745,7 +747,12 @@ dialog.drawer {
 dialog.drawer[open] { animation: slide 0.22s var(--ease); }
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
 
-dialog.drawer .dlg-body { height: 100%; max-height: none; padding-bottom: calc(20px + var(--safe-b)); }
+dialog.drawer .dlg-body {
+  height: 100%;
+  max-height: none;
+  padding-top: calc(20px + var(--safe-t));
+  padding-bottom: calc(20px + var(--safe-b));
+}
 
 .d-cover {
   height: 300px;
