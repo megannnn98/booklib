@@ -9,9 +9,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
-from booklib import bookinfo
+from booklib import bookinfo, service
+from booklib.api.app import app
 from booklib.errors import LibraryUnavailable
+from booklib.genres import genre_label
 from booklib.grouping import collect_groups
 from booklib.scanner import sync
 from tests.conftest import make_book
@@ -182,3 +185,31 @@ def test_coverage_counts_live_books(library: Path, db: sqlite3.Connection) -> No
     filled = bookinfo.coverage(db)
     assert (filled["books"], filled["processed"], filled["description"]) == (2, 2, 1)
     assert filled["errors"] == 1
+
+
+def test_genre_codes_are_translated_once() -> None:
+    assert genre_label("sf, sf_etc, sf_social, Моя тема") == (
+        "Фантастика, Социальная фантастика, Моя тема"
+    )
+    assert genre_label(None) is None
+
+
+def test_rescan_reads_details_of_new_books(library: Path, db: sqlite3.Connection) -> None:
+    add_epub(library, "a.epub")
+    stats = service.rescan()
+    assert (stats["info_read"], stats["info_failed"]) == (1, 0)
+    assert info_row(db)["publisher"] == "Пример-Пресс"
+    assert service.rescan()["info_read"] == 0
+
+
+def test_info_endpoint(library: Path, db: sqlite3.Connection) -> None:
+    make_book(library, "a.fb2", FB2.encode("cp1251"))
+    fill(db)
+    api = TestClient(app, client=("127.0.0.1", 5000))
+    empty = api.get("/api/info", params={"key": "a"})
+    assert empty.status_code == 200
+    assert set(empty.json().values()) == {None}
+    bookinfo.generate()
+    info = api.get("/api/info", params={"key": "a"}).json()
+    assert (info["genre"], info["publisher"]) == ("Классическая проза", "Издатель")
+    assert api.get("/api/info", params={"key": "нет"}).status_code == 404

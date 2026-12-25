@@ -66,7 +66,7 @@ export function createApp(doc: Document, api: ApiClient, storage: PreferenceStor
   }
   const refresh = { loadStatus: status.loadStatus, loadSections: nav.loadSections, loadBooks: catalog.loadBooks, loadFormats };
   const editor = createEditor({ doc, el, state, api, toast, loadTags, ...refresh });
-  const details = createDetails({ doc, el, state, cards, openBook, editBook: editor.editBook,
+  const details = createDetails({ doc, el, state, api, cards, openBook, editBook: editor.editBook,
     applyTagFilter: filters.applyTagFilter, fillFiles: files.fillFiles });
   const admin = createTagsAdmin({ doc, el, state, api, toast, loadTags, closeNavOnMobile });
   const settings = createSettings({ doc, el, api, toast, closeNavOnMobile, ...refresh });

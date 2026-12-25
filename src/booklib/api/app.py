@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from booklib import covers, opener, tags
+from booklib import bookinfo, covers, opener, tags
 from booklib.config.settings import field_source, get_settings
 from booklib.db import connect, init_state
 from booklib.errors import LibraryUnavailable
@@ -391,6 +391,16 @@ def _card_files(key: str, conn: sqlite3.Connection) -> list[str]:
     if row is None:
         raise HTTPException(status_code=404, detail=f"нет такой карточки: {key}")
     return json.loads(row["files_json"])
+
+
+@app.get("/api/info")
+def api_info(key: str) -> dict[str, str | int | None]:
+    """Сведения из файлов книги для панели подробностей. Публичная, как /api/books."""
+    with closing(connect()) as conn:
+        info = bookinfo.details(conn, key)
+    if info is None:
+        raise HTTPException(status_code=404, detail=f"нет такой карточки: {key}")
+    return info
 
 
 @app.get("/api/files")

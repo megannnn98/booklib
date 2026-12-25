@@ -26,6 +26,7 @@ from pathlib import Path
 from booklib.config.settings import get_settings
 from booklib.db import connect
 from booklib.errors import LibraryUnavailable
+from booklib.genres import genre_label
 from booklib.paths import library_root
 
 SOURCE_PREFERENCE = (".epub", ".fb2", ".pdf", ".djvu", ".djv")
@@ -323,6 +324,18 @@ def generate(
         return stats
     finally:
         conn.close()
+
+
+def details(conn: sqlite3.Connection, key: str) -> dict[str, str | int | None] | None:
+    """Сведения для карточки книги. None — такой книги нет в каталоге."""
+    row = conn.execute(
+        f"SELECT {', '.join(f'i.{name}' for name in INFO_COLUMNS)} "
+        "FROM books b LEFT JOIN book_info i ON i.book_key = b.key WHERE b.key = ?",
+        (key,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {**dict(row), "genre": genre_label(row["genre"])}
 
 
 def coverage(conn: sqlite3.Connection) -> dict[str, int]:

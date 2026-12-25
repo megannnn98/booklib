@@ -6,12 +6,14 @@ import type { CatalogState } from "./catalog_state";
 import type { Cards } from "./cards";
 import { make, svgIcon, type Elements } from "./dom";
 import { renderTagChips } from "./tag_chips";
-import type { BookDto } from "./types";
+import type { ApiClient } from "./api";
+import type { BookDto, BookInfoDto } from "./types";
 
 export interface DetailsDeps {
   doc: Document;
   el: Elements;
   state: CatalogState;
+  api: Pick<ApiClient, "get">;
   cards: Pick<Cards, "coverNode">;
   openBook(book: BookDto): void;
   editBook(book: BookDto): void;
@@ -23,34 +25,41 @@ export interface DetailsDialog {
   openDetails(book: BookDto): void;
 }
 
+/** «ru» → «русский». Незнакомый код Intl возвращает как есть. */
+function languageName(code: string): string {
+  return new Intl.DisplayNames("ru", { type: "language" }).of(code) ?? code;
+}
+
 export function createDetails(deps: DetailsDeps): DetailsDialog {
   const { doc, el, state } = deps;
 
-  function props(book: BookDto): Array<[string, string]> {
-    const rows: Array<[string, string]> = [
-      ["Раздел", book.section || "—"],
-      ["Год", book.year ? String(book.year) : "—"],
-      ["Форматы", book.formats.map((format) => format.toUpperCase()).join(", ")],
+  /** Строки карточки в порядке показа. Пустые поля не выводятся. */
+  function rows(book: BookDto, info: Partial<BookInfoDto>): Array<[string, string]> {
+    const year = book.year ?? info.year;
+    const all: Array<[string, string | null | undefined]> = [
+      ["Год издания", year ? String(year) : null],
+      ["Автор", book.author || info.author],
+      ["Жанр", info.genre],
+      ["Издательство", info.publisher],
+      ["Язык", info.language ? languageName(info.language) : null],
+      ["ISBN", info.isbn],
+      ["Формат", book.formats.map((format) => format.toUpperCase()).join(", ")],
+      ["Качество", info.has_text == null ? null : info.has_text ? "Текст" : "Скан без текста"],
+      ["Раздел", book.section],
       ["Размер", bytesLabel(book.size_mb)],
+      ["Правки", book.edited ? "есть ручные правки" : null],
       ["Путь", book.key],
     ];
-    if (book.edited) {
-      rows.push(["Правки", "есть ручные правки"]);
-    }
-    return rows;
+    return all.filter((row): row is [string, string] => Boolean(row[1]));
   }
 
-  function openDetails(book: BookDto): void {
-    el.dCover.replaceChildren(deps.cards.coverNode(book));
-    el.dTitle.textContent = book.title;
-    el.dAuthor.textContent = book.author || "автор не указан";
-    el.dAuthor.hidden = false;
-
+  function renderProps(book: BookDto, info: Partial<BookInfoDto>): void {
     el.dProps.replaceChildren(
-      ...props(book).flatMap(([name, value]) => [
-        make(doc, "dt", "", name),
-        make(doc, "dd", "", value),
-      ]),
+      ...rows(book, info).map(([name, value]) => {
+        const row = make(doc, "div");
+        row.append(make(doc, "dt", "", name), make(doc, "dd", "", value));
+        return row;
+      }),
     );
     if (book.tags.length) {
       const tagsBox = make(doc, "dd", "tags");
@@ -60,8 +69,40 @@ export function createDetails(deps: DetailsDeps): DetailsDialog {
           deps.applyTagFilter(tag.name);
         },
       });
-      el.dProps.append(make(doc, "dt", "", "Теги"), tagsBox);
+      const row = make(doc, "div");
+      row.append(make(doc, "dt", "", "Теги"), tagsBox);
+      el.dProps.append(row);
     }
+  }
+
+  function renderDescription(text: string | null | undefined): void {
+    const paragraphs = text ? text.split("\n") : [];
+    el.dDescription.replaceChildren(...paragraphs.map((line) => make(doc, "p", "", line)));
+  }
+
+  // Ответ на предыдущую книгу не должен попасть в карточку следующей.
+  let latest = 0;
+
+  async function loadInfo(book: BookDto): Promise<void> {
+    const ticket = ++latest;
+    try {
+      const info = await deps.api.get<BookInfoDto>(`/api/info?key=${encodeURIComponent(book.key)}`);
+      if (ticket !== latest) return;
+      renderProps(book, info);
+      renderDescription(info.description);
+    } catch (error) {
+      if (ticket !== latest) return;
+      el.dDescription.replaceChildren(
+        make(doc, "p", "f-meta", `сведения не загрузились: ${(error as Error).message}`),
+      );
+    }
+  }
+
+  function openDetails(book: BookDto): void {
+    el.dCover.replaceChildren(deps.cards.coverNode(book));
+    el.dTitle.textContent = book.title;
+    renderProps(book, {});
+    renderDescription(null);
 
     const actions: HTMLButtonElement[] = [];
     if (state.hostDesktop) {
@@ -84,6 +125,7 @@ export function createDetails(deps: DetailsDeps): DetailsDialog {
     el.details.showModal();
     el.dClose.focus();
     void deps.fillFiles(el.dFiles, book);
+    void loadInfo(book);
   }
 
   return { openDetails };

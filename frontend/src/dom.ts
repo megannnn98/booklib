@@ -71,8 +71,8 @@ export interface Elements {
   dClose: HTMLButtonElement;
   dCover: HTMLElement;
   dTitle: HTMLElement;
-  dAuthor: HTMLElement;
   dProps: HTMLElement;
+  dDescription: HTMLElement;
   dActions: HTMLElement;
   dFiles: HTMLElement;
   toast: HTMLElement;
@@ -166,8 +166,8 @@ export function findElements(doc: Document): Elements {
     dClose: need(doc, "d-close"),
     dCover: need(doc, "d-cover"),
     dTitle: need(doc, "d-title"),
-    dAuthor: need(doc, "d-author"),
     dProps: need(doc, "d-props"),
+    dDescription: need(doc, "d-description"),
     dActions: need(doc, "d-actions"),
     dFiles: need(doc, "d-files"),
     toast: need(doc, "toast"),

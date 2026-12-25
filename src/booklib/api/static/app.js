@@ -8,6 +8,7 @@
     /^\/api\/books(?:\?|$)/,
     /^\/api\/cover(?:\?|$)/,
     /^\/api\/files(?:\?|$)/,
+    /^\/api\/info(?:\?|$)/,
     /^\/api\/download(?:\?|$)/,
     /^\/api\/tags$/
   ];
@@ -296,8 +297,8 @@
       dClose: need(doc, "d-close"),
       dCover: need(doc, "d-cover"),
       dTitle: need(doc, "d-title"),
-      dAuthor: need(doc, "d-author"),
       dProps: need(doc, "d-props"),
+      dDescription: need(doc, "d-description"),
       dActions: need(doc, "d-actions"),
       dFiles: need(doc, "d-files"),
       toast: need(doc, "toast"),
@@ -665,31 +666,36 @@
   }
 
   // frontend/src/details.ts
+  function languageName(code) {
+    return new Intl.DisplayNames("ru", { type: "language" }).of(code) ?? code;
+  }
   function createDetails(deps) {
     const { doc, el, state } = deps;
-    function props(book) {
-      const rows = [
-        ["Раздел", book.section || "—"],
-        ["Год", book.year ? String(book.year) : "—"],
-        ["Форматы", book.formats.map((format) => format.toUpperCase()).join(", ")],
+    function rows(book, info) {
+      const year = book.year ?? info.year;
+      const all = [
+        ["Год издания", year ? String(year) : null],
+        ["Автор", book.author || info.author],
+        ["Жанр", info.genre],
+        ["Издательство", info.publisher],
+        ["Язык", info.language ? languageName(info.language) : null],
+        ["ISBN", info.isbn],
+        ["Формат", book.formats.map((format) => format.toUpperCase()).join(", ")],
+        ["Качество", info.has_text == null ? null : info.has_text ? "Текст" : "Скан без текста"],
+        ["Раздел", book.section],
         ["Размер", bytesLabel(book.size_mb)],
+        ["Правки", book.edited ? "есть ручные правки" : null],
         ["Путь", book.key]
       ];
-      if (book.edited) {
-        rows.push(["Правки", "есть ручные правки"]);
-      }
-      return rows;
+      return all.filter((row) => Boolean(row[1]));
     }
-    function openDetails(book) {
-      el.dCover.replaceChildren(deps.cards.coverNode(book));
-      el.dTitle.textContent = book.title;
-      el.dAuthor.textContent = book.author || "автор не указан";
-      el.dAuthor.hidden = false;
+    function renderProps(book, info) {
       el.dProps.replaceChildren(
-        ...props(book).flatMap(([name, value]) => [
-          make(doc, "dt", "", name),
-          make(doc, "dd", "", value)
-        ])
+        ...rows(book, info).map(([name, value]) => {
+          const row = make(doc, "div");
+          row.append(make(doc, "dt", "", name), make(doc, "dd", "", value));
+          return row;
+        })
       );
       if (book.tags.length) {
         const tagsBox = make(doc, "dd", "tags");
@@ -699,8 +705,35 @@
             deps.applyTagFilter(tag.name);
           }
         });
-        el.dProps.append(make(doc, "dt", "", "Теги"), tagsBox);
+        const row = make(doc, "div");
+        row.append(make(doc, "dt", "", "Теги"), tagsBox);
+        el.dProps.append(row);
       }
+    }
+    function renderDescription(text) {
+      const paragraphs = text ? text.split("\n") : [];
+      el.dDescription.replaceChildren(...paragraphs.map((line) => make(doc, "p", "", line)));
+    }
+    let latest = 0;
+    async function loadInfo(book) {
+      const ticket = ++latest;
+      try {
+        const info = await deps.api.get(`/api/info?key=${encodeURIComponent(book.key)}`);
+        if (ticket !== latest) return;
+        renderProps(book, info);
+        renderDescription(info.description);
+      } catch (error) {
+        if (ticket !== latest) return;
+        el.dDescription.replaceChildren(
+          make(doc, "p", "f-meta", `сведения не загрузились: ${error.message}`)
+        );
+      }
+    }
+    function openDetails(book) {
+      el.dCover.replaceChildren(deps.cards.coverNode(book));
+      el.dTitle.textContent = book.title;
+      renderProps(book, {});
+      renderDescription(null);
       const actions = [];
       if (state.hostDesktop) {
         const open = make(doc, "button", "btn primary", "Открыть в папке");
@@ -721,6 +754,7 @@
       el.details.showModal();
       el.dClose.focus();
       void deps.fillFiles(el.dFiles, book);
+      void loadInfo(book);
     }
     return { openDetails };
   }
@@ -1462,6 +1496,7 @@
       doc,
       el,
       state,
+      api,
       cards,
       openBook,
       editBook: editor.editBook,

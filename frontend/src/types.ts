@@ -66,6 +66,19 @@ export interface BooksResponse {
   books: BookDto[];
 }
 
+/** `GET /api/info`: сведения из файлов книги; null — в файлах поля нет. */
+export interface BookInfoDto {
+  author: string | null;
+  year: number | null;
+  publisher: string | null;
+  language: string | null;
+  genre: string | null;
+  isbn: string | null;
+  description: string | null;
+  /** 1 — есть текст, 0 — скан без текстового слоя. */
+  has_text: number | null;
+}
+
 /** `GET /api/files`: один файл карточки. `size_mb` null, если stat не удался. */
 export interface FileEntryDto {
   file: string;
@@ -83,6 +96,8 @@ export interface RescanResult {
   restored: number;
   covers_built: number;
   covers_failed: number;
+  info_read: number;
+  info_failed: number;
   elapsed: number;
 }
 
