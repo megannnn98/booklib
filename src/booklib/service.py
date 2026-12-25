@@ -35,6 +35,14 @@ def _rescan() -> dict:
         conn.close()
     cover_stats = covers.generate()
     info_stats = bookinfo.generate(workers=get_settings().cover_workers)
+    if info_stats["read"]:
+        # Жанр новых книг стал известен только сейчас, а от него зависит раздел.
+        conn = connect()
+        try:
+            apply_sections(conn)
+            tag_stats = autotags.apply(conn)
+        finally:
+            conn.close()
     return {
         **stats,
         "autotagged": tag_stats["tagged"],

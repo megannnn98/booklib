@@ -243,11 +243,13 @@
   },
   {
    "tag": "анархизм",
+   "fiction": true,
    "kind": "topic",
    "pattern": "анарх|anarch|anarh|кропоткин|kropotkin|бакунин|bakunin|bookchin|bonanno|бонанно|goldman|vaneigem|perlman|primitivism|disobedience|махно|makhno|crimethinc|gelderloos|berneri|самоорганизац|solidarity|insurrection|post-civ|kronstadt|прямой демократ|ассамбле|акций протеста"
   },
   {
    "tag": "философия",
+   "fiction": true,
    "kind": "topic",
    "pattern": "философ|philosoph|filosof|ницше|шмитт|ясперс|платон|platon|гегел|hegel|gegel|\\bкант\\b|иммануил|immanuil|лосев|кожев|kozhev|метафизик|metaphysic|критика (чистого|практического) разума|критика способности суждения"
   },
@@ -300,11 +302,13 @@
  },
  {
   "tag": "ГУЛАГ",
+  "fiction": true,
   "kind": "topic",
   "pattern": "шаламов|shalamov|гинзбург|ginzburg|крутой маршрут|krutoy marshrut|солженицын|solzhenitsyn|гулаг|gulag|колымск|колыма|kolyma|schalamow|warlam|георги\\w* демидов|демидов,? георги"
  },
  {
   "tag": "фантастика",
+  "fiction": true,
   "kind": "topic",
   "pattern": "фантастик|science fiction|sci-?fi|\\bлем\\b|станислав лем|stanislaw lem|stanislaw|стругацк|strugatsk|азимов|azimov|asimov|ле[- ]гуин|le-?guin|солярис|ийон\\w* тих|тарантог|пиркс|трурл|магелланово облако|непобедимый|насморк|футурологическ|глас господа|астронавты|сумма технологи|найденная в ванне"
  },

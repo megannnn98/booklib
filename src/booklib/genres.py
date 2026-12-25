@@ -2,7 +2,19 @@
 
 from __future__ import annotations
 
+import re
+
 MAX_GENRES = 5
+
+SF_SECTION = "Научная фантастика"
+FICTION_SECTION = "Художественная литература"
+# Коды FB2 (sf_social, prose_classic) и подписи издательств в EPUB.
+SF_GENRE_RE = re.compile(r"(?:^|_)sf(?:_|$)|фантастик|science fiction", re.IGNORECASE)
+FICTION_GENRE_RE = re.compile(
+    r"^(?:foreign_|child_)?(?:prose|detective|det_|thriller|poetry|dramaturgy|adventure|tale)"
+    r"|^(?:literature_short|humor_prose)$|\bпроза\b|\bпоэзия\b",
+    re.IGNORECASE,
+)
 
 FB2_GENRES = {
     "adventure": "Приключения",
@@ -79,6 +91,16 @@ FB2_GENRES = {
     "sf_space": "Космическая фантастика",
     "thriller": "Триллер",
 }
+
+
+def genre_section(raw: str | None) -> str | None:
+    """Раздел художественной книги по жанру из файла, для остальных жанров None."""
+    items = [item.strip() for item in (raw or "").split(",")]
+    if any(SF_GENRE_RE.search(item) for item in items):
+        return SF_SECTION
+    if any(FICTION_GENRE_RE.search(item) for item in items):
+        return FICTION_SECTION
+    return None
 
 
 def genre_label(raw: str | None) -> str | None:

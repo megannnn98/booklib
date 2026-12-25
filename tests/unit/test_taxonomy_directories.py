@@ -54,6 +54,7 @@ def test_exact_book_assignment_beats_directory(
         "CREATE TABLE books(key TEXT, kind TEXT, title TEXT, author TEXT, missing INTEGER, "
         "section TEXT, section_source TEXT)"
     )
+    conn.execute("CREATE TABLE book_info(book_key TEXT, genre TEXT)")
     conn.execute(
         "INSERT INTO books VALUES (?, ?, ?, ?, ?, ?, ?)",
         ("authors/lem/Solaris.epub", "book", "Solaris", None, 0, "Новое", "default"),

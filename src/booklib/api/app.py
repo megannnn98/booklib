@@ -356,7 +356,7 @@ def api_books(
             "year": row["year"],
             "section": row["section"],
             "formats": json.loads(row["formats_json"]),
-            "size_mb": round(row["size"] / 1048576, 1),
+            "size_mb": round(row["size"] / 1048576, 4),
             "has_cover": bool(row["has_cover"]),
             "kind": row["kind"],
             "dir": row["dir"],
@@ -427,7 +427,7 @@ def api_files(key: str) -> list[dict[str, str | float | None]]:
                 "file": rel,
                 "name": path.name,
                 "format": Path(rel).suffix.lower().lstrip("."),
-                "size_mb": round(size / 1048576, 2) if size is not None else None,
+                "size_mb": round(size / 1048576, 4) if size is not None else None,
             }
         )
     return result

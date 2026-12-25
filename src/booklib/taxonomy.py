@@ -4,8 +4,9 @@
 Приоритет источников:
   1. overrides  — правки из UI (шаг 6), выше всего, здесь не трогаются;
   2. taxonomy.json — разовая ручная раскладка всей библиотеки;
-  3. rules.json — regex-правила для книг, появившихся после раскладки;
-  4. default    — раздел «Новое».
+  3. жанр из файла книги (book_info) — фантастика и проза;
+  4. rules.json — regex-правила для книг, появившихся после раскладки;
+  5. default    — раздел «Новое».
 
 Название и автор из taxonomy.json перекрывают то, что сканер вытащил из имени файла.
 """
@@ -18,6 +19,7 @@ import sqlite3
 from pathlib import Path
 
 from booklib.config.settings import get_settings
+from booklib.genres import genre_section
 from booklib.grouping import Kind
 
 FALLBACK_SECTION = "Новое"
@@ -59,9 +61,12 @@ def load_rules(path: Path | None = None) -> tuple[list[tuple[re.Pattern[str], st
 def apply(conn: sqlite3.Connection) -> dict[str, int]:
     _, books, directories = load_taxonomy()
     rules, default_section = load_rules()
-    stats = {"taxonomy": 0, "rules": 0, "default": 0, "audio": 0}
+    stats = {"taxonomy": 0, "genre": 0, "rules": 0, "default": 0, "audio": 0}
 
-    rows = conn.execute("SELECT key, kind, title, author FROM books WHERE missing = 0").fetchall()
+    rows = conn.execute(
+        "SELECT b.key, b.kind, b.title, b.author, i.genre FROM books b "
+        "LEFT JOIN book_info i ON i.book_key = b.key WHERE b.missing = 0"
+    ).fetchall()
     for row in rows:
         key = row["key"]
         entry = books.get(key)
@@ -79,6 +84,11 @@ def apply(conn: sqlite3.Connection) -> dict[str, int]:
         elif row["kind"] == Kind.AUDIO:
             section, source = AUDIO_SECTION, "kind"
             stats["audio"] += 1
+            title, author = row["title"], row["author"]
+        elif by_genre := genre_section(row["genre"]):
+            # Жанр надёжнее слов в имени: «Вероятностные драконы» — не математика.
+            section, source = by_genre, "genre"
+            stats["genre"] += 1
             title, author = row["title"], row["author"]
         else:
             section, source = default_section, "default"

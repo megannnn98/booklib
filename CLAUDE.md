@@ -54,7 +54,7 @@ src/booklib/meta.py             нормализация имени файла, 
 src/booklib/covers.py           превью: pdftocairo / ddjvu+Pillow / zip(epub) / base64(fb2)
 src/booklib/bookinfo.py         сведения из файлов книги → таблица book_info (`booklib cards`)
 src/booklib/editions.py         какие карточки — издания одной книги (только вычисление)
-src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → rules.json → «Новое»
+src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → жанр файла → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
 src/booklib/opener.py           DBus FileManager1.ShowItems, запасной xdg-open
@@ -122,6 +122,12 @@ Typer-callback и lifespan FastAPI): миграция legacy-состояния 
   намеренно: слово `embedded` в имени `programming-embedded/` утаскивало все 136
   файлов этой папки в один раздел. Физической раскладке доверять нельзя — там же
   лежит анархистская литература.
+- **Ключи `directories` в `taxonomy.json` — полный путь от корня.** Папки Лема и
+  Стругацких переехали в `художественная литература/`, ключи остались без префикса,
+  и около 650 книг молча лежали в «Новом». А сборная папка (`other`) не раздел:
+  её целиком записали в «Научную фантастику» вместе с учебниками и дипломом.
+- **Художественным книгам автотеги ставятся только по правилам с `"fiction": true`**:
+  иначе «Сказки роботов» получают «робототехнику».
 - **Порядок источника обложки ≠ порядок primary_file.** Обложка: epub → fb2 → pdf →
   djvu (в epub настоящая обложка, первая страница PDF часто оказывается схемой).
   `primary_file` для nemo: pdf → djvu → epub → fb2 → rtf.
