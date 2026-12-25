@@ -222,7 +222,7 @@ def test_sw_not_cached_by_browser() -> None:
 def test_service_worker_cache_cleanup_uses_prefix() -> None:
     """SW должен удалять только кэши с префиксом booklib-, не трогать чужие."""
     sw = client().get("/sw.js").text
-    assert 'const CACHE_VERSION = "booklib-sw-v10"' in sw
+    assert 'const CACHE_VERSION = "booklib-sw-v11"' in sw
     assert 'startsWith("booklib-")' in sw
 
 

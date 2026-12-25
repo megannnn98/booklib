@@ -3,6 +3,31 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: string }>;
 }
 
+/** Высота строки состояния Android в CSS px: точную браузер не сообщает. */
+const STATUS_BAR_HEIGHT = '36px';
+
+/**
+ * Отступ под строку состояния, когда PWA занимает весь экран, а браузер отдаёт
+ * safe-area-inset-top = 0 (Firefox на Android). Если окно ниже экрана, строка
+ * состояния лежит вне страницы и отступ не нужен.
+ */
+function reserveStatusBar(): void {
+  const coversScreen = window.innerHeight >= window.screen.height - 1;
+  document.documentElement.style.setProperty('--status-bar', coversScreen ? STATUS_BAR_HEIGHT : '0px');
+}
+
+function bindStatusBar(): void {
+  if (!/Android/.test(navigator.userAgent)) return;
+  reserveStatusBar();
+  let width = window.innerWidth;
+  window.addEventListener('resize', () => {
+    // Меняется только высота — это экранная клавиатура, а не поворот.
+    if (window.innerWidth === width) return;
+    width = window.innerWidth;
+    reserveStatusBar();
+  });
+}
+
 export function bindPwa(): void {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -13,7 +38,10 @@ export function bindPwa(): void {
   }
   const standalone = window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  if (standalone) return;
+  if (standalone) {
+    bindStatusBar();
+    return;
+  }
   const btn = document.getElementById('installBtn');
   if (!btn) return;
   let deferredPrompt: InstallPromptEvent | null = null;

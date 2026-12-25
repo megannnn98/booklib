@@ -1584,6 +1584,21 @@
   }
 
   // frontend/src/pwa.ts
+  var STATUS_BAR_HEIGHT = "36px";
+  function reserveStatusBar() {
+    const coversScreen = window.innerHeight >= window.screen.height - 1;
+    document.documentElement.style.setProperty("--status-bar", coversScreen ? STATUS_BAR_HEIGHT : "0px");
+  }
+  function bindStatusBar() {
+    if (!/Android/.test(navigator.userAgent)) return;
+    reserveStatusBar();
+    let width = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      reserveStatusBar();
+    });
+  }
   function bindPwa() {
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -1593,7 +1608,10 @@
       });
     }
     const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-    if (standalone) return;
+    if (standalone) {
+      bindStatusBar();
+      return;
+    }
     const btn = document.getElementById("installBtn");
     if (!btn) return;
     let deferredPrompt = null;
