@@ -65,6 +65,8 @@ export function rescanResponse(overrides: Partial<RescanResult> = {}): RescanRes
     restored: 0,
     covers_built: 0,
     covers_failed: 0,
+    info_read: 0,
+    info_failed: 0,
     elapsed: 1.5,
     ...overrides,
   };
@@ -77,6 +79,7 @@ const DEFAULTS: Record<string, BackendRoute> = {
   "/api/formats": [],
   "/api/books": { total: 0, books: [] },
   "/api/files": [],
+  "/api/info": {},
   "/api/settings": settingsResponse(),
   "/api/settings/preview": previewResponse(),
   "/api/rescan": rescanResponse(),

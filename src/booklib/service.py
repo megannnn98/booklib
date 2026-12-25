@@ -12,8 +12,8 @@ from __future__ import annotations
 import threading
 import time
 
-from booklib import autotags, covers
-from booklib.config.settings import write_runtime_config
+from booklib import autotags, bookinfo, covers
+from booklib.config.settings import get_settings, write_runtime_config
 from booklib.db import connect, init_slot_marker
 from booklib.grouping import collect_groups
 from booklib.rootcheck import validate_root
@@ -34,17 +34,21 @@ def _rescan() -> dict:
     finally:
         conn.close()
     cover_stats = covers.generate()
+    info_stats = bookinfo.generate(workers=get_settings().cover_workers)
     return {
         **stats,
         "autotagged": tag_stats["tagged"],
         "covers_built": cover_stats["built"],
         "covers_failed": cover_stats["failed"],
+        "info_read": info_stats["read"],
+        "info_failed": info_stats["failed"],
         "elapsed": round(time.time() - started, 2),
     }
 
 
 def rescan() -> dict:
-    """Полный цикл обновления: скан → разделы → автотеги → недостающие обложки.
+    """Полный цикл обновления: скан → разделы → автотеги → недостающие обложки
+    и сведения из файлов.
 
     Под замком: роуты синхронные и выполняются в пуле потоков uvicorn, поэтому
     двойной клик по «Обновить» или вторая вкладка запускали два скана разом —
