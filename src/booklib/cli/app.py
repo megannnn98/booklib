@@ -13,7 +13,7 @@ from pathlib import Path
 import typer
 import uvicorn
 
-from booklib import autotags, covers, opener
+from booklib import autotags, bookinfo, covers, opener
 from booklib.api.app import app as fastapi_app
 from booklib.config.settings import Settings, field_source, get_settings
 from booklib.db import connect, init_state
@@ -120,6 +120,56 @@ def covers_cmd(
         raise typer.Exit(2) from exc
     typer.echo("  ".join(f"{k}={v}" for k, v in stats.items()))
     typer.echo(f"время: {time.time() - started:.1f} с   кэш: {get_settings().cover_dir}")
+
+
+INFO_LABELS = {
+    "author": "автор",
+    "year": "год издания",
+    "publisher": "издательство",
+    "language": "язык",
+    "genre": "жанр",
+    "isbn": "ISBN",
+    "description": "описание",
+    "scans": "сканы без текста",
+    "errors": "не прочитано",
+}
+
+
+@app.command("cards")
+def cards_cmd(
+    force: bool = typer.Option(False, "--force", help="перечитать даже готовые"),
+    only: str | None = typer.Option(None, "--only", help="только книги по подстроке ключа"),
+    workers: int = typer.Option(0, help="потоков (0 — из настроек)"),
+    report: bool = typer.Option(False, "--report", help="только отчёт о заполненности"),
+) -> None:
+    """Прочитать из файлов сведения для карточек: издательство, язык, описание."""
+    if not report:
+
+        def progress(done: int, total: int) -> None:
+            if done % 200 == 0 or done == total:
+                typer.echo(f"  {done}/{total}")
+
+        started = time.time()
+        try:
+            stats = bookinfo.generate(
+                force=force,
+                only=only,
+                workers=workers or get_settings().cover_workers,
+                progress=progress,
+            )
+        except LibraryUnavailable as exc:
+            typer.secho(f"ОШИБКА: {exc}", fg="red", err=True)
+            raise typer.Exit(2) from exc
+        typer.echo("  ".join(f"{k}={v}" for k, v in stats.items()))
+        typer.echo(f"время: {time.time() - started:.1f} с\n")
+
+    with closing(connect()) as conn:
+        filled = bookinfo.coverage(conn)
+    books = filled["books"]
+    typer.echo(f"книг: {books}, прочитано: {filled['processed']}")
+    for name, label in INFO_LABELS.items():
+        share = filled[name] / books if books else 0.0
+        typer.echo(f"{filled[name]:5d}  {share:4.0%}  {label}")
 
 
 @app.command()

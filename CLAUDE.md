@@ -52,6 +52,7 @@ src/booklib/grouping.py         обход дерева → карточки (Bo
 src/booklib/scanner.py          инкрементальный диф карточек → СУБД
 src/booklib/meta.py             нормализация имени файла, название/автор/год
 src/booklib/covers.py           превью: pdftocairo / ddjvu+Pillow / zip(epub) / base64(fb2)
+src/booklib/bookinfo.py         сведения из файлов книги → таблица book_info (`booklib cards`)
 src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
@@ -200,6 +201,8 @@ make restart logs                         # systemd --user сервис
 uv run booklib scan --dry-run             # статистика без записи в СУБД
 uv run booklib scan --show "Эвола"        # как сгруппировались файлы
 uv run booklib covers --report            # книги без обложки и причины
+uv run booklib cards                      # издательство, язык, описание из файлов книг
+uv run booklib cards --report             # заполненность полей без чтения файлов
 uv run booklib sections                   # применить разделы
 uv run booklib tags --dry-run             # покрытие автотегами без записи
 uv run booklib classify "путь/файл.pdf"   # куда попадёт новая книга

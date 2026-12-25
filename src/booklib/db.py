@@ -60,6 +60,21 @@ CREATE TABLE IF NOT EXISTS book_tags(
     source   TEXT NOT NULL DEFAULT 'manual',
     PRIMARY KEY (book_key, tag_id)
 );
+CREATE TABLE IF NOT EXISTS book_info(
+    book_key    TEXT PRIMARY KEY,
+    author      TEXT,
+    year        INTEGER,
+    publisher   TEXT,
+    language    TEXT,
+    genre       TEXT,
+    isbn        TEXT,
+    description TEXT,
+    has_text    INTEGER,
+    error       TEXT,
+    mtime       REAL NOT NULL,
+    size        INTEGER NOT NULL,
+    updated_at  REAL NOT NULL
+);
 CREATE INDEX IF NOT EXISTS books_section ON books(section);
 CREATE INDEX IF NOT EXISTS books_missing ON books(missing);
 CREATE INDEX IF NOT EXISTS book_tags_tag ON book_tags(tag_id);
