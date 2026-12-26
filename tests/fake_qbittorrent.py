@@ -15,6 +15,8 @@ class FakeQbittorrent:
     def __init__(self) -> None:
         self.outcome = "Finished"
         self.delete_status = 200
+        # Ответ вместо настоящего: метод → (код, заголовки, тело).
+        self.replies: dict[str, tuple[int, dict[str, str], bytes]] = {}
         self.added: list[dict[str, str]] = []
         self.tasks: dict[str, dict[str, str]] = {}
 
@@ -24,22 +26,31 @@ class FakeQbittorrent:
             def log_message(self, *_args: object) -> None:
                 pass
 
-            def _handle(self, raw: str) -> None:
+            def _handle(self, raw: str, allowed: set[str]) -> None:
                 params = dict(parse_qsl(raw))
                 method = urlsplit(self.path).path.removeprefix("/api/v2/torrentcreator/")
+                headers: dict[str, str] = {}
                 if self.headers["Authorization"] != f"Bearer {KEY}":
-                    status, body = 403, "Forbidden"
+                    status, body = 403, b"Forbidden"
+                elif method not in allowed:
+                    status, body = 405, b""
+                elif method in fake.replies:
+                    status, headers, body = fake.replies[method]
                 else:
-                    status, body = getattr(fake, f"_{method}")(params)
+                    status, text = getattr(fake, f"_{method}")(params)
+                    body = text.encode()
                 self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
-                self.wfile.write(body.encode())
+                self.wfile.write(body)
 
             def do_GET(self) -> None:
-                self._handle(urlsplit(self.path).query)
+                self._handle(urlsplit(self.path).query, {"status"})
 
             def do_POST(self) -> None:
-                self._handle(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                raw = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                self._handle(raw, {"addTask", "deleteTask"})
 
         self._server = HTTPServer(("127.0.0.1", 0), Handler)
         self._server.timeout = 0.02

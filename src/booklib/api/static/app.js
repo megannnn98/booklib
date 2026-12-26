@@ -1082,7 +1082,7 @@
         try {
           const torrent = await deps.api.file("/api/torrent", { key: book.key, file: item.file });
           saveBlob(torrent, `${item.name}.torrent`);
-          result.textContent = "Торрент скачан";
+          result.textContent = "Торрент создан";
         } catch (error) {
           result.textContent = `Не удалось создать торрент: ${error.message}`;
           result.classList.add("error");

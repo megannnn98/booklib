@@ -42,10 +42,13 @@ def test_returns_the_torrent_of_the_chosen_file(
 def test_library_is_left_untouched(
     client: TestClient, qbittorrent: FakeQbittorrent, library: Path
 ) -> None:
-    before = sorted(library.rglob("*"))
+    def snapshot() -> dict[Path, bytes]:
+        return {path: path.read_bytes() for path in library.rglob("*") if path.is_file()}
+
+    before = snapshot()
     client.post("/api/torrent", json={"key": "other", "file": "other.pdf"}, headers=OWN_PAGE)
     assert len(qbittorrent.added) == 1
-    assert sorted(library.rglob("*")) == before
+    assert snapshot() == before
 
 
 def test_requires_own_page_header(client: TestClient, qbittorrent: FakeQbittorrent) -> None:

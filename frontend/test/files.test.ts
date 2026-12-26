@@ -125,7 +125,7 @@ describe("torrent button", () => {
     second?.click();
     expect(second?.disabled).toBe(true);
     await vi.waitFor(() =>
-      expect(el.filesList.querySelectorAll(".torrent-result")[1]?.textContent).toBe("Торрент скачан"),
+      expect(el.filesList.querySelectorAll(".torrent-result")[1]?.textContent).toBe("Торрент создан"),
     );
 
     const call = backend.find("POST", "/api/torrent");

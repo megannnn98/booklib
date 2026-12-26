@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ def test_makes_v1_torrent_in_the_cache_and_removes_the_task(
     assert qbittorrent.added == [
         {
             "sourcePath": str(book),
-            "torrentFilePath": str(result),
+            "torrentFilePath": qbittorrent.added[0]["torrentFilePath"],
             "format": "v1",
             "ignoreDotfiles": "false",
             "startSeeding": "false",
@@ -117,3 +118,99 @@ def test_cli_reports_an_error(book: Path) -> None:
     result = CliRunner().invoke(app, ["torrent", str(book)])
     assert result.exit_code == 1
     assert "нет ключа" in result.output
+
+
+@pytest.mark.parametrize(
+    ("method", "headers", "body"),
+    [
+        ("addTask", {}, b"<html>login</html>"),
+        ("addTask", {}, b"{}"),
+        ("addTask", {}, b"[]"),
+        ("status", {}, b"<html>login</html>"),
+        ("status", {}, b"[]"),
+        ("status", {}, b"[{}]"),
+        ("status", {}, b"\xff\xfe"),
+        ("status", {"Content-Length": "500"}, b"[{"),
+    ],
+)
+def test_unusable_reply_is_a_readable_error(
+    qbittorrent: FakeQbittorrent, book: Path, method: str, headers: dict[str, str], body: bytes
+) -> None:
+    qbittorrent.replies[method] = (200, headers, body)
+    with pytest.raises(torrent.TorrentError, match="qBittorrent"):
+        torrent.make_torrent(book)
+
+
+def test_broken_cleanup_keeps_the_original_error(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    qbittorrent.outcome = "Failed"
+    qbittorrent.replies["deleteTask"] = (200, {"Content-Length": "500"}, b"x")
+    with pytest.raises(torrent.TorrentError, match="диск полон"):
+        torrent.make_torrent(book)
+
+
+def test_failed_cleanup_is_logged(
+    qbittorrent: FakeQbittorrent, book: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    qbittorrent.delete_status = 500
+    torrent.make_torrent(book)
+    assert "task-1" in capsys.readouterr().err
+
+
+def test_finished_without_a_file(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    torrent.make_torrent(book)
+    qbittorrent.replies["addTask"] = (200, {}, b'{"taskID": "task-1"}')
+    qbittorrent.tasks["task-1"] = {"taskID": "task-1", "status": "Finished"}
+    with pytest.raises(torrent.TorrentError):
+        torrent.make_torrent(book)
+
+
+def test_cache_not_writable(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    get_settings().cache_dir.mkdir(parents=True, exist_ok=True)
+    (get_settings().cache_dir / "torrents").write_text("не каталог")
+    with pytest.raises(torrent.TorrentError):
+        torrent.make_torrent(book)
+
+
+def test_key_is_not_sent_after_a_redirect(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    with FakeQbittorrent() as other:
+        location = f"{other.url}/api/v2/torrentcreator/status"
+        qbittorrent.replies["status"] = (302, {"Location": location}, b"")
+        other.replies["status"] = (200, {}, b'[{"status": "Failed", "errorMessage": "LEAKED"}]')
+        with pytest.raises(torrent.TorrentError) as caught:
+            torrent.make_torrent(book)
+    assert "LEAKED" not in str(caught.value)
+
+
+@pytest.mark.parametrize("key", [b"SECRET\nsecond", "SECRET ключ".encode(), b"SECRET\xff", b""])
+def test_malformed_key_never_shows_up_in_the_error(
+    qbittorrent: FakeQbittorrent, book: Path, key: bytes
+) -> None:
+    get_settings().qbittorrent_key_file.write_bytes(key)
+    with pytest.raises(torrent.TorrentError) as caught:
+        torrent.make_torrent(book)
+    assert "SECRET" not in "".join(traceback.format_exception(caught.value))
+
+
+def test_result_link_does_not_lead_into_a_book(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    result = torrent.make_torrent(book)
+    result.unlink()
+    result.symlink_to(book)
+    torrent.make_torrent(book)
+    assert book.read_bytes() == b"book"
+
+
+def test_cache_inside_the_library_is_refused(
+    qbittorrent: FakeQbittorrent, book: Path, library: Path
+) -> None:
+    get_settings().cache_dir.mkdir(parents=True, exist_ok=True)
+    (get_settings().cache_dir / "torrents").symlink_to(library)
+    with pytest.raises(torrent.TorrentError, match="внутри библиотеки"):
+        torrent.make_torrent(book)
+    assert list(library.iterdir()) == []
+
+
+def test_each_task_writes_its_own_file(qbittorrent: FakeQbittorrent, book: Path) -> None:
+    first, second = torrent.make_torrent(book), torrent.make_torrent(book)
+    assert first == second
+    assert len({task["torrentFilePath"] for task in qbittorrent.added}) == 2
+    assert list(first.parent.iterdir()) == [first]
