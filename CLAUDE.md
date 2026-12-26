@@ -19,14 +19,14 @@
    новый корень стартует с пустой СУБД (`known = 0`), ложного срабатывания нет.
 3. **Мутирующее и запуск процессов — только с петли.** Сервис умеет слушать сеть
    (`BOOKLIB_HOST=0.0.0.0` для чтения и скачивания с телефона), поэтому
-   `/api/open`, `/api/rescan`, `/api/settings*`, `/api/book` собраны в один
+   `/api/open`, `/api/torrent`, `/api/rescan`, `/api/settings*`, `/api/book` собраны в один
    `priv_routes` APIRouter c зависимостью `require_local` (только `127.0.0.1`/`::1`,
    fail-closed) СВЕРХ `require_own_page`. `BOOKLIB_HOST=0.0.0.0` допустим ровно
    постольку, поскольку это разделение существует и покрыто тестами
    (`tests/integration/test_lan_access.py`). Убрать `require_local` с роутера или
    добавить мутирующую ручку мимо него — регрессия безопасности.
-4. **`X-Booklib` обязателен** для привилегированных ручек: `/api/open`, `/api/rescan`,
-   `/api/book` и всех трёх `/api/settings` (включая GET-предпросмотр). Локалхост не
+4. **`X-Booklib` обязателен** для привилегированных ручек: `/api/open`, `/api/torrent`,
+   `/api/rescan`, `/api/book` и всех трёх `/api/settings` (включая GET-предпросмотр). Локалхост не
    защищает от чужой вкладки: простой cross-origin запрос возможен, а кастомный
    заголовок без CORS-preflight — нет. Preflight мы не обслуживаем. GET'ы настроек
    закрыты тем же заголовком не из-за чтения ответа (его браузер и так не отдаст
@@ -57,6 +57,7 @@ src/booklib/editions.py         издания одной книги: прави
 src/booklib/taxonomy.py         разделы: overrides → taxonomy.json → жанр файла → rules.json → «Новое»
 src/booklib/tags.py             словарь тегов и ручные назначения (source = 'manual')
 src/booklib/autotags.py         автотеги по tag_rules.json (source = 'auto'), каждый рескан
+src/booklib/torrent.py          .torrent через WebUI API запущенного qBittorrent
 src/booklib/opener.py           DBus FileManager1.ShowItems, запасной xdg-open
 frontend/src/                  TS: API, состояние, DOM-модули, browser.ts — вход
 frontend/test/                 Vitest + jsdom, тесты по поведению
@@ -217,6 +218,7 @@ uv run booklib sections                   # применить разделы
 uv run booklib tags --dry-run             # покрытие автотегами без записи
 uv run booklib classify "путь/файл.pdf"   # куда попадёт новая книга
 uv run booklib open --dry-run "<ключ>"    # проверить путь, не открывая nemo
+uv run booklib torrent "путь/файл.pdf"    # создать .torrent через qBittorrent
 uv run booklib doctor                     # утилиты, библиотека, каталог
 uv run booklib config                     # активные настройки и источник каждой
 uv run booklib config --root <path>       # сменить корень (валидация + рескан)

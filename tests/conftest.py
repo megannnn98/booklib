@@ -15,6 +15,7 @@ import pytest
 
 from booklib.config.settings import get_settings
 from booklib.db import connect
+from tests.fake_qbittorrent import KEY, FakeQbittorrent
 
 MINIMAL_PDF = (
     b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
@@ -28,9 +29,22 @@ def isolated_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     monkeypatch.setenv("BOOKLIB_ROOT", str(tmp_path / "library"))
     monkeypatch.setenv("BOOKLIB_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("BOOKLIB_CONFIG_DIR", str(tmp_path / "config"))
+    # Настоящий qBittorrent из тестов недостижим: ни ключа, ни адреса.
+    monkeypatch.setenv("BOOKLIB_QBITTORRENT_KEY_FILE", str(tmp_path / "qbittorrent.key"))
+    monkeypatch.setenv("BOOKLIB_QBITTORRENT_URL", "http://127.0.0.1:9")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def qbittorrent(isolated_settings: None) -> Iterator[FakeQbittorrent]:
+    """Поддельный WebUI qBittorrent, на который указывают настройки."""
+    with FakeQbittorrent() as server:
+        settings = get_settings()
+        settings.qbittorrent_url = server.url
+        settings.qbittorrent_key_file.write_text(KEY)
+        yield server
 
 
 @pytest.fixture

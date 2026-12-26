@@ -14,6 +14,8 @@ export interface ApiClient {
     payload?: unknown,
     extraHeaders?: Record<string, string>,
   ): Promise<T>;
+  /** POST, в ответ на который приходит файл, а не JSON. */
+  file(path: string, payload: unknown): Promise<Blob>;
 }
 
 // Read-only ручки, доступные без X-Booklib. Список закрытый: всё, чего в нём
@@ -62,12 +64,12 @@ async function errorMessage(response: Response): Promise<string> {
 export function createApi(
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
 ): ApiClient {
-  async function request<T>(
+  async function request(
     path: string,
     method: string,
     payload?: unknown,
     extraHeaders?: Record<string, string>,
-  ): Promise<T> {
+  ): Promise<Response> {
     const headers: Record<string, string> = { ...extraHeaders };
     if (isPrivilegedRequest(method, path)) {
       headers["X-Booklib"] = "1";
@@ -82,14 +84,19 @@ export function createApi(
     if (!response.ok) {
       throw new Error(await errorMessage(response));
     }
+    return response;
+  }
+
+  async function json<T>(response: Promise<Response>): Promise<T> {
     // Форма ответа зафиксирована в types.ts и проверена тестами DTO; здесь
     // остаётся только сопоставить её с типом вызывающего кода.
-    return (await response.json()) as T;
+    return (await (await response).json()) as T;
   }
 
   return {
-    get: <T>(path: string) => request<T>(path, "GET"),
+    get: <T>(path: string) => json<T>(request(path, "GET")),
     send: <T>(path: string, method: string, payload?: unknown, extraHeaders?: Record<string, string>) =>
-      request<T>(path, method, payload, extraHeaders),
+      json<T>(request(path, method, payload, extraHeaders)),
+    file: async (path: string, payload: unknown) => (await request(path, "POST", payload)).blob(),
   };
 }

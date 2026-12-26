@@ -31,6 +31,7 @@ from booklib.rootcheck import InvalidRoot, preview_root, validate_root
 from booklib.service import apply_root, rescan
 from booklib.taxonomy import load_taxonomy
 from booklib.tools import REQUIRED_TOOLS
+from booklib.torrent import TorrentError, make_torrent
 
 SORTS = {
     "title": "title COLLATE unicode_ci ASC",
@@ -89,6 +90,11 @@ def _tag_error(_request, exc: tags.TagError) -> JSONResponse:
 
 class OpenRequest(BaseModel):
     key: str
+
+
+class TorrentRequest(BaseModel):
+    key: str
+    file: str
 
 
 class JoinEditionsRequest(BaseModel):
@@ -480,9 +486,8 @@ def api_files(key: str) -> list[dict[str, str | float | None]]:
     return result
 
 
-@app.get("/api/download")
-def api_download(request: Request, key: str, file: str) -> FileResponse:
-    """Отдать один файл карточки. Публичная — ссылкой можно делиться.
+def _card_file(key: str, file: str) -> tuple[Path, int]:
+    """Проверенный путь одного файла карточки и его размер.
 
     Две независимые guard'а: file должен быть элементом files_json этой карточки
     (whitelist по построению — чужой файл в ЭТУ карточку не подсунешь), и после
@@ -506,6 +511,13 @@ def api_download(request: Request, key: str, file: str) -> FileResponse:
         raise HTTPException(
             status_code=503, detail=f"файл недоступен (диск отключён?): {target}"
         ) from exc
+    return resolved, size
+
+
+@app.get("/api/download")
+def api_download(request: Request, key: str, file: str) -> FileResponse:
+    """Отдать один файл карточки. Публичная — ссылкой можно делиться."""
+    resolved, size = _card_file(key, file)
 
     # Каждая выгрузка — в stderr (журнал journald): без этого «кто выкачал 4 ГБ»
     # не диагностируется. Данные — просто факты, имен выкачанных файлов в лог
@@ -583,6 +595,19 @@ def api_open(request: OpenRequest) -> dict:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except opener.OpenError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@priv_routes.post("/api/torrent")
+def api_torrent(request: TorrentRequest) -> FileResponse:
+    """Создать .torrent для одного файла карточки и сразу отдать его."""
+    source, _ = _card_file(request.key, request.file)
+    try:
+        result = make_torrent(source)
+    except TorrentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return FileResponse(
+        result, filename=f"{source.name}.torrent", media_type="application/x-bittorrent"
+    )
 
 
 @priv_routes.post("/api/book")

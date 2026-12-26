@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { findElements } from "../src/dom";
 import { createFiles } from "../src/files";
@@ -6,11 +6,14 @@ import { makeBook, makeFile } from "./helpers/books";
 import { stubBackend } from "./helpers/backend";
 import { mountPage } from "./helpers/page";
 
-function setup(filesRoute?: unknown) {
+function setup(filesRoute?: unknown, { local = false, torrentRoute = {} as unknown } = {}) {
   const doc = mountPage();
   const el = findElements(doc);
-  const backend = stubBackend(filesRoute !== undefined ? { "/api/files": filesRoute } : {});
-  const files = createFiles({ doc, el, api: backend.api });
+  const backend = stubBackend({
+    ...(filesRoute !== undefined ? { "/api/files": filesRoute } : {}),
+    "/api/torrent": torrentRoute,
+  });
+  const files = createFiles({ doc, el, state: { local }, api: backend.api });
   return { doc, el, backend, files };
 }
 
@@ -88,5 +91,64 @@ describe("files dialog", () => {
     await files.openFiles(makeBook());
     await files.openFiles(makeBook({ key: "math/Другая" }));
     expect(el.filesList.querySelectorAll("a")).toHaveLength(1);
+  });
+});
+
+describe("torrent button", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function torrentButton(el: ReturnType<typeof setup>["el"]): HTMLButtonElement {
+    const button = el.filesList.querySelector<HTMLButtonElement>(".file-row button");
+    if (!button) throw new Error("нет кнопки торрента");
+    return button;
+  }
+
+  it("is hidden from a remote client", async () => {
+    const { el, files } = setup([makeFile()]);
+    await files.openFiles(makeBook());
+    expect(el.filesList.querySelector("button")).toBeNull();
+  });
+
+  it("creates a torrent of its own file and saves it", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:torrent");
+    const saved: Array<[string, string]> = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push([this.href, this.download]);
+    });
+    const { el, backend, files } = setup(
+      [makeFile(), makeFile({ file: "math/Анализ.djvu", name: "Анализ.djvu", format: "djvu" })],
+      { local: true },
+    );
+    await files.openFiles(makeBook());
+
+    const second = el.filesList.querySelectorAll<HTMLButtonElement>(".file-row button")[1];
+    second?.click();
+    expect(second?.disabled).toBe(true);
+    await vi.waitFor(() =>
+      expect(el.filesList.querySelectorAll(".torrent-result")[1]?.textContent).toBe("Торрент скачан"),
+    );
+
+    const call = backend.find("POST", "/api/torrent");
+    expect(call?.body).toEqual({ key: "math/Анализ", file: "math/Анализ.djvu" });
+    expect(call?.headers).toHaveProperty("X-Booklib", "1");
+    expect(saved).toEqual([["blob:torrent", "Анализ.djvu.torrent"]]);
+    expect(second?.disabled).toBe(false);
+  });
+
+  it("shows why the torrent was not created and can be pressed again", async () => {
+    const { el, files } = setup([makeFile()], {
+      local: true,
+      torrentRoute: () => {
+        throw new Error("qBittorrent не отвечает");
+      },
+    });
+    await files.openFiles(makeBook());
+    torrentButton(el).click();
+    await vi.waitFor(() =>
+      expect(el.filesList.querySelector(".torrent-result.error")?.textContent).toBe(
+        "Не удалось создать торрент: qBittorrent не отвечает",
+      ),
+    );
+    expect(torrentButton(el).disabled).toBe(false);
   });
 });

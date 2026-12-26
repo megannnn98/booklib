@@ -33,7 +33,7 @@ export function createApp(doc: Document, api: ApiClient, storage: PreferenceStor
     resetAllFilters(state);
     filtersChanged();
   }
-  const files = createFiles({ doc, el, api });
+  const files = createFiles({ doc, el, state, api });
   async function openBook(book: BookDto): Promise<void> {
     try {
       const result = await api.send<OpenBookResult>('/api/open', 'POST', { key: book.key });
