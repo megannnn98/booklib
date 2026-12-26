@@ -14,7 +14,7 @@ from typing import Annotated
 import typer
 import uvicorn
 
-from booklib import autotags, bookinfo, covers, editions, opener
+from booklib import autotags, bookinfo, covers, editions, opener, torrent
 from booklib.api.app import app as fastapi_app
 from booklib.config.settings import Settings, field_source, get_settings
 from booklib.db import connect, init_state
@@ -442,6 +442,16 @@ def _catalog_line(settings: Settings, mounted: bool) -> tuple[bool, str]:
         f"каталог      {row['n']} карточек, обложек {row['covers'] or 0}, "
         f"пропало {row['missing'] or 0}"
     )
+
+
+@app.command("torrent")
+def torrent_cmd(file: Path) -> None:
+    """Создать .torrent из файла через запущенный qBittorrent."""
+    try:
+        typer.echo(str(torrent.make_torrent(file)))
+    except torrent.TorrentError as exc:
+        typer.secho(f"ОШИБКА: {exc}", fg="red", err=True)
+        raise typer.Exit(1) from exc
 
 
 @app.command()

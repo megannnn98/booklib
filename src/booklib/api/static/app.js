@@ -53,11 +53,15 @@
       if (!response.ok) {
         throw new Error(await errorMessage(response));
       }
-      return await response.json();
+      return response;
+    }
+    async function json(response) {
+      return await (await response).json();
     }
     return {
-      get: (path) => request(path, "GET"),
-      send: (path, method, payload, extraHeaders) => request(path, method, payload, extraHeaders)
+      get: (path) => json(request(path, "GET")),
+      send: (path, method, payload, extraHeaders) => json(request(path, method, payload, extraHeaders)),
+      file: async (path, payload) => (await request(path, "POST", payload)).blob()
     };
   }
 
@@ -1058,6 +1062,45 @@
       );
       return link;
     }
+    function saveBlob(blob, name) {
+      const link = doc.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 6e4);
+    }
+    function torrentNodes(book, item) {
+      const result = make(doc, "div", "torrent-result");
+      result.setAttribute("role", "status");
+      const button = make(doc, "button", "btn", "Создать торрент");
+      button.type = "button";
+      button.onclick = async () => {
+        button.disabled = true;
+        button.textContent = "Создаю…";
+        result.textContent = "";
+        result.classList.remove("error");
+        try {
+          const torrent = await deps.api.file("/api/torrent", { key: book.key, file: item.file });
+          saveBlob(torrent, `${item.name}.torrent`);
+          result.textContent = "Торрент создан";
+        } catch (error) {
+          result.textContent = `Не удалось создать торрент: ${error.message}`;
+          result.classList.add("error");
+        } finally {
+          button.disabled = false;
+          button.textContent = "Создать торрент";
+        }
+      };
+      return [button, result];
+    }
+    function fileRow(book, item) {
+      const row = make(doc, "div", "file-row");
+      row.append(fileLinkNode(book, item));
+      if (deps.state.local) {
+        row.append(...torrentNodes(book, item));
+      }
+      return row;
+    }
     async function fillFiles(container, book) {
       container.replaceChildren(make(doc, "div", "f-meta", "загружаю…"));
       try {
@@ -1065,7 +1108,7 @@
           `/api/files?key=${encodeURIComponent(book.key)}`
         );
         container.replaceChildren(
-          ...items.length ? items.map((item) => fileLinkNode(book, item)) : [make(doc, "div", "f-meta", "файлов нет")]
+          ...items.length ? items.map((item) => fileRow(book, item)) : [make(doc, "div", "f-meta", "файлов нет")]
         );
       } catch (error) {
         container.replaceChildren(
@@ -1583,7 +1626,7 @@
       resetAllFilters(state);
       filtersChanged();
     }
-    const files = createFiles({ doc, el, api });
+    const files = createFiles({ doc, el, state, api });
     async function openBook(book) {
       try {
         const result = await api.send("/api/open", "POST", { key: book.key });

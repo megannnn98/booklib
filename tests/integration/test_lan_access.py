@@ -45,6 +45,7 @@ def test_remote_is_blocked_from_privileged_routes(library: Path) -> None:
         ("post", "/api/settings", {"root": str(library)}),
         ("post", "/api/rescan", None),
         ("post", "/api/open", {"key": "x"}),
+        ("post", "/api/torrent", {"key": "a", "file": "a.pdf"}),
         ("post", "/api/book", {"key": "x", "title": "y"}),
         ("post", "/api/tags", {"name": "t"}),
         ("put", "/api/tags/1", {"name": "t"}),

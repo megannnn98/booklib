@@ -173,7 +173,13 @@ class Settings(BaseSettings):
     cover_workers: int = 4
     render_timeout_s: int = 60
 
-    @field_validator("root", "cache_dir", "config_dir", mode="before")
+    # Создание торрентов: WebUI запущенного qBittorrent. Ключ API лежит отдельным
+    # файлом вне репозитория и не показывается в настройках.
+    qbittorrent_url: str = "http://127.0.0.1:29574"
+    qbittorrent_key_file: Path = CONFIG_FALLBACK_DIR / "qbittorrent.key"
+    torrent_timeout_s: int = 600
+
+    @field_validator("root", "cache_dir", "config_dir", "qbittorrent_key_file", mode="before")
     @classmethod
     def _expand_user(cls, value: Any) -> Any:
         """Развернуть ~ в путях из env/.env/config.json.

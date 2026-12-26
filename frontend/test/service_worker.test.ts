@@ -21,7 +21,7 @@ function worker() {
   };
   const caches = {
     open: vi.fn(async (_name: string) => ({ addAll })),
-    keys: vi.fn(async () => ['booklib-sw-v12', 'booklib-sw-v14', 'other-app']),
+    keys: vi.fn(async () => ['booklib-sw-v12', 'booklib-sw-v16', 'other-app']),
     delete: cacheDelete,
   };
   // Request из Node не принимает относительный адрес, браузерный — принимает.
@@ -38,11 +38,11 @@ it('installs v13 with the bundled app and only assets present in the Python pack
   let pending: Promise<unknown> | undefined;
   handlers.get('install')?.({ waitUntil: (work) => { pending = work; }, respondWith: vi.fn() });
   await pending;
-  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v14');
+  expect(caches.open).toHaveBeenCalledWith('booklib-sw-v16');
   const requests = addAll.mock.calls[0]?.[0] ?? [];
   expect(requests.every((request) => request.cache === 'reload')).toBe(true);
   const urls = requests.map((request) => request.url);
-  expect(urls).toContain('/static/app.js?v=14');
+  expect(urls).toContain('/static/app.js?v=16');
   expect(urls).not.toContain('/static/ui_helpers.js');
   expect(urls).not.toContain('/static/tag_helpers.js');
   for (const url of urls) {

@@ -131,7 +131,7 @@ scan_on_start)` — единственная реализация: валида�
 телефона. Разделение ролей — на уровне роутеров, а не ручек:
 
 - **`priv_routes`** (`APIRouter`) — всё, что меняет или запускает процессы:
-  `/api/rescan`, `/api/settings*`, `/api/open`, `/api/book`, теги-CRUD и
+  `/api/rescan`, `/api/settings*`, `/api/open`, `/api/torrent`, `/api/book`, теги-CRUD и
   `PUT /api/book/{key:path}/tags`. Две зависимости:
   `require_own_page` (`X-Booklib`) и `require_local` (только `127.0.0.1`/`::1`,
   fail-closed). Новая мутирующая ручка добавляется в этот роутер и не может

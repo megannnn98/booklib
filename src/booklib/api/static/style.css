@@ -773,7 +773,14 @@ dialog.drawer .dlg-body {
 /* лист файлов: и в диалоге форматов, и в подробностях */
 #files-list, #d-files { display: flex; flex-direction: column; gap: 6px; }
 
+.file-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-row .btn { flex: 0 0 auto; }
+.torrent-result { align-self: center; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.torrent-result.error { color: var(--danger); }
+
 .file-link {
+  flex: 1 1 240px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
